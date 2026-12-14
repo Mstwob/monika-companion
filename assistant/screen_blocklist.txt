@@ -1,0 +1,16 @@
+# 读屏黑名单：命中的窗口不截图、不报标题（截整屏时涂黑）。
+# 每行一条，不分大小写的正则：
+#   class:正则   匹配窗口的 class（看当前窗口：hyprctl activewindow -j 里的 "class"）
+#   title:正则   匹配窗口标题（浏览器标题就是网页标题）
+# 改完不用重启服务，下次截图就生效。
+
+# 密码管理器
+class:keepassxc|bitwarden|1password|seahorse|^org\.gnome\.seahorse
+
+# 聊天软件
+class:^(wechat|weixin|qq|com\.tencent\..*|telegramdesktop|org\.telegram\.desktop|signal|discord|element|slack)$
+
+# 密码、银行、支付、无痕浏览
+title:密码|password|passwort|登录|log ?in|sign ?in
+title:银行|网银|\bbank|支付宝|alipay|paypal|微信支付|信用卡
+title:无痕|incognito|private browsing|隐私浏览

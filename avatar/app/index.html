@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src data:">
+<title>Monika</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-state="offline">
+  <canvas id="fx"></canvas>
+  <canvas id="stage"></canvas>
+  <!-- 最小化：只剩一个小球（颜色跟她的状态走），点一下恢复；按住拖可以挪 -->
+  <div id="mini"><canvas id="mini-cv"></canvas><span id="mini-badge" hidden></span></div>
+  <!-- 窗口的边框（颜色跟状态走） -->
+  <div id="frame"></div>
+
+  <!-- 顶上：状态牌（颜色和光环一样）+ 按钮；拖这一条可以移动窗口 -->
+  <header id="bar">
+    <div id="pill"><span id="dot"></span><span id="name">Monika</span><span id="status"></span></div>
+    <div class="tools">
+      <button id="btn-ui" title="隐藏/显示对话界面（只留她自己）">
+        <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+      <button id="btn-chat" title="打开/收起对话（Enter / Esc）">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/></svg>
+      </button>
+      <button id="btn-min" title="最小化成角落里的小球（点小球恢复）">
+        <svg viewBox="0 0 24 24"><path d="M6 17h12"/></svg>
+      </button>
+      <button id="btn-quit" title="关掉 Monika">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+  </header>
+  <!-- 顶栏下面一行：切模型、切朗读（带字，和顶栏挤一行会把按钮挤出窗口） -->
+  <div id="picks" class="tools">
+      <button id="btn-model" class="pick" title="她用哪个模型（点一下换下一个）" hidden>🧠<span id="model-name"></span></button>
+      <button id="btn-tts" class="pick" title="朗读用哪家（点一下换下一个）" hidden>🔊<span id="tts-name"></span></button>
+  </div>
+
+  <!-- 右边：拉近 / 拉远（半身 ↔ 全身） -->
+  <div id="zoom" class="tools" hidden>
+    <button id="zoom-in" title="拉近（到半身）">＋</button>
+    <input id="zoom-range" type="range" min="0" max="100" step="1" title="拉近 / 拉远">
+    <button id="zoom-out" title="拉远（到全身）">−</button>
+  </div>
+
+  <!-- 下面：对话。收起时只留她最近说的一句话 -->
+  <section id="panel" class="hidden">
+    <div id="chip"></div>
+    <div id="typing" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div id="bubble"></div>
+    <div id="confirm" hidden>
+      <div id="confirm-text"></div>
+      <div class="row"><button id="yes">确认</button><button id="no">不要</button></div>
+    </div>
+    <div id="card">
+      <div id="card-head">
+        <span>和她聊天</span>
+        <button id="btn-speak" class="speak" title="打字聊天时她要不要把回答念出来" hidden></button>
+        <span class="grow"></span>
+        <button id="btn-fold" title="收起（Esc）">
+          <svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+      </div>
+      <div id="you"></div>
+      <form id="form">
+        <textarea id="input" rows="1" autocomplete="off" placeholder="和她说点什么…（Enter 发送，Shift+Enter 换行）"></textarea>
+        <button type="button" id="btn-stop" title="打断她" hidden>
+          <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+        </button>
+        <button type="submit" id="btn-send" title="发送（Enter）">
+          <svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-7z"/></svg>
+        </button>
+      </form>
+    </div>
+    <button id="btn-open" title="和她说话（Enter）">💬 和她说话</button>
+  </section>
+
+  <!-- 点 ✕ 之后问一下 -->
+  <div id="quit-ask" hidden>
+    <div class="box">
+      <div class="title">要关掉 Monika 吗？</div>
+      <div class="sub">后台服务也会一起停下（麦克风、定时提醒、主动找你都会停）。<br>下次用 <code>monika.sh avatar</code> 再打开。</div>
+      <div class="row">
+        <button id="quit-all" class="danger">全部关掉</button>
+        <button id="quit-win">只关窗口</button>
+        <button id="quit-no">算了</button>
+      </div>
+    </div>
+  </div>
+  <script src="avatar.js"></script>
+  <script src="mini.js"></script>
+  <script src="fx.js"></script>
+  <script src="ui.js"></script>
+</body>
+</html>

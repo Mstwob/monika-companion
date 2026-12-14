@@ -1,0 +1,8 @@
+{
+  "name": "monika-avatar",
+  "productName": "Monika",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.js",
+  "desktopName": "monika-avatar.desktop"
+}

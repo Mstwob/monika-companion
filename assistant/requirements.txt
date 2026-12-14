@@ -1,0 +1,20 @@
+# Monika 后台服务的 Python 依赖（Python 3.14；版本是 2026-12-13 实际在跑、离线测试通过的那套）
+#   python -m venv .venv
+#   .venv/bin/python -m pip install -r requirements.txt
+# 只装前四个也能跑：下面"可选"的几个是用到时才加载，没装就自动不用那项功能。
+
+anthropic==2.16.0      # 调 Claude（自带 httpx2，用来把连接保活）
+aiohttp==3.14.5        # 后台服务的 WebSocket、cli 客户端
+numpy==2.5.5           # 麦克风音量、语音检测
+edge-tts==7.4.2        # 免费的朗读（豆包、MiniMax 用标准库直接调接口，不用装东西）
+
+# 可选：本地唤醒模型（MONIKA_WAKE=1 喊名字唤醒时才用；默认只用快捷键，用不到）。模型文件另外下载
+faster-whisper==1.2.1
+# 可选：回想时的向量检索（没装就只按关键词）。模型 Xenova/bge-small-zh-v1.5 另外下载，命令见 CLAUDE.md
+onnxruntime==1.32.0
+tokenizers==0.23.3
+
+# 不在这里、要用系统包装的：
+#   ui_helper.py 用系统的 /usr/bin/python3 跑，要 python-gobject + at-spi2-core（venv 里装不了 gi）
+#   命令行程序：git gnupg（异地备份）ffmpeg mpv grim slurp wtype ydotool wl-clipboard pipewire(pw-record) libpulse(pactl) libnotify(notify-send)
+#   形象窗口：electron43；她自己的浏览器：google-chrome（或 chromium）；窗口管理：Hyprland（hyprctl）

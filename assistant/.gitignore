@@ -1,0 +1,8 @@
+.env
+memory/
+sessions/
+.venv/
+__pycache__/
+.runtime/
+logs/
+tasks.json

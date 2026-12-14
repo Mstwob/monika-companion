@@ -1,0 +1,286 @@
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: transparent; color: #f6efff;
+  font: 13px/1.55 "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", sans-serif;
+  user-select: none;
+}
+/* 每种状态一个颜色，和光环一致 */
+body                      { --c: 255, 190, 225; }
+body[data-state=listening]{ --c: 128, 230, 255; }
+body[data-state=thinking] { --c: 158, 178, 255; }
+body[data-state=working]  { --c: 255, 210, 115; }
+body[data-state=speaking] { --c: 255, 158, 205; }
+body[data-state=offline]  { --c: 150, 150, 165; }
+
+#stage, #fx { position: fixed; inset: 0; width: 100%; height: 100%; }
+#fx { pointer-events: none; border-radius: 20px; }
+body.mini #fx { display: none; }
+
+svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- 顶栏 */
+#bar {
+  position: fixed; top: 6px; left: 8px; right: 8px; height: 28px;
+  display: flex; align-items: center; justify-content: space-between;
+  -webkit-app-region: drag;
+}
+#pill {
+  display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 8px;
+  border-radius: 12px; background: rgba(20, 12, 34, .55);
+  border: 1px solid rgba(var(--c), .3);
+  opacity: .8; transition: opacity .25s, border-color .4s, box-shadow .4s;
+}
+body:hover #pill { opacity: 1; }
+#dot { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--c)); box-shadow: 0 0 6px rgb(var(--c)); transition: background .4s; }
+body[data-state=offline] #dot { box-shadow: none; }
+body:not([data-state=idle]):not([data-state=offline]) #dot { animation: beat 1.1s ease-in-out infinite; }
+@keyframes beat { 50% { transform: scale(.55); opacity: .6; } }
+#name { font-weight: 600; letter-spacing: .4px; }
+#status { color: rgba(var(--c), 1); font-size: 11.5px; }
+#status:empty { display: none; }
+
+.tools { display: flex; gap: 6px; opacity: 0; transition: opacity .25s; }
+body:hover .tools { opacity: 1; }
+.tools button, #card-head button {
+  -webkit-app-region: no-drag; display: grid; place-items: center;
+  width: 26px; height: 24px; border-radius: 8px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .12); background: rgba(20, 12, 34, .6); color: #e9dcff;
+  transition: background .15s, color .15s;
+}
+#picks { position: fixed; top: 38px; right: 8px; }
+#pill { flex-shrink: 1; min-width: 0; }
+#status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tools { flex-shrink: 0; }
+.tools button.pick[hidden] { display: none; }
+.tools button.pick { display: flex; align-items: center; width: auto; padding: 0 8px; gap: 3px; font-size: 11.5px; white-space: nowrap; }
+.tools button:hover { background: rgba(110, 70, 180, .75); }
+#btn-quit:hover { background: rgba(190, 60, 90, .85); color: #fff; }
+
+/* ---------- 对话 */
+#panel {
+  position: fixed; left: 10px; right: 10px; bottom: 10px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+#chip { font-size: 11.5px; color: rgba(var(--c), 1); text-shadow: 0 0 6px #000; padding: 0 4px; }
+#chip:empty { display: none; }
+#chip.err { color: #ff9aa8; }
+
+/* 她说的话：对话框收起时也在，过一会儿淡掉 */
+#bubble {
+  position: relative; max-height: 230px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+  padding: 9px 12px; border-radius: 14px 14px 14px 4px;
+  background: rgba(24, 14, 40, .78); border: 1px solid rgba(var(--c), .3);
+  transition: opacity .6s, border-color .4s; user-select: text;
+}
+#bubble:empty, #bubble.empty { display: none; }
+#log { font-size: 12px; opacity: .62; }
+#log > div { margin-bottom: 5px; }
+#log .me { color: #c8b9e4; }
+#log:not(:empty) + #cur:not(:empty) { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(var(--c), .18); }
+#bubble.faded { opacity: 0; }
+body:hover #bubble.faded { opacity: 1; }
+#bubble::-webkit-scrollbar, #you::-webkit-scrollbar { width: 4px; }
+#bubble::-webkit-scrollbar-thumb { background: rgba(var(--c), .4); border-radius: 2px; }
+
+#confirm {
+  padding: 10px 12px; border-radius: 14px;
+  background: rgba(60, 22, 40, .9); border: 1px solid rgba(255, 150, 180, .55);
+}
+#confirm-text { margin-bottom: 8px; }
+.row { display: flex; gap: 8px; }
+.row button { flex: 1; border: 0; border-radius: 9px; padding: 6px 4px; cursor: pointer; color: #fff; font: inherit; background: rgba(255, 255, 255, .14); }
+.row button:hover { background: rgba(255, 255, 255, .24); }
+#yes, .row .danger { background: #c0466e; }
+#yes:hover, .row .danger:hover { background: #d8557f; }
+
+#card {
+  display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 8px 10px;
+  border-radius: 16px; background: rgba(16, 9, 28, .82);
+  border: 1px solid rgba(255, 255, 255, .1); box-shadow: 0 6px 22px rgba(0, 0, 0, .35);
+  backdrop-filter: blur(6px);
+}
+#card-head { display: flex; align-items: center; justify-content: space-between; color: #bfaedd; font-size: 11.5px; }
+#card-head button { width: 24px; height: 20px; border: 0; background: transparent; }
+#card-head button:hover { background: rgba(255, 255, 255, .1); }
+#you { font-size: 12px; color: #c8b9e4; white-space: pre-wrap; max-height: 3.2em; overflow: hidden; }
+#you:empty { display: none; }
+
+#form { display: flex; gap: 6px; align-items: flex-end; }
+#input {
+  flex: 1; min-width: 0; border-radius: 11px; padding: 7px 11px; font: inherit; color: #f6efff;
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .12); outline: none;
+}
+#input { resize: none; max-height: 110px; line-height: 1.45; overflow-y: auto; }
+#input::-webkit-scrollbar { width: 4px; }
+#input::-webkit-scrollbar-thumb { background: rgba(var(--c), .4); border-radius: 2px; }
+#input:focus { border-color: rgba(var(--c), .8); box-shadow: 0 0 10px rgba(var(--c), .25); }
+#form button {
+  height: 32px;
+  width: 34px; border: 0; border-radius: 11px; cursor: pointer; display: grid; place-items: center;
+  background: rgba(var(--c), .25); color: #fff;
+}
+#form button:hover { background: rgba(var(--c), .45); }
+#btn-stop { background: rgba(190, 60, 90, .55) !important; }
+#btn-stop[hidden] { display: none; }
+
+/* 打开对话时：像聊天软件，你的话靠右、她的话靠左，往上翻是记录 */
+#card-head { gap: 6px; }
+#card-head .grow { flex: 1; }
+#card-head button.speak {
+  width: auto; height: 20px; padding: 0 8px; border-radius: 10px; font: inherit; font-size: 11px; color: #d9cdf2;
+  background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .12); cursor: pointer;
+}
+#card-head button.speak[hidden] { display: none; }
+#card-head button.speak.on { background: rgba(var(--c), .3); border-color: rgba(var(--c), .5); color: #fff; }
+#panel:not(.hidden) #you { display: none; }   /* 你说的话已经在记录里了 */
+#panel:not(.hidden) #bubble {
+  max-height: 330px; padding: 10px; border-radius: 16px; background: rgba(16, 9, 28, .82); opacity: 1;
+}
+#panel:not(.hidden) #log { opacity: 1; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+#panel:not(.hidden) #log > div, #panel:not(.hidden) #cur:not(:empty) {
+  max-width: 86%; padding: 6px 10px; margin: 0; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+}
+#panel:not(.hidden) #log .her, #panel:not(.hidden) #cur:not(:empty) {
+  align-self: flex-start; background: rgba(255, 255, 255, .08); border-radius: 12px 12px 12px 4px; color: #f6efff;
+}
+#panel:not(.hidden) #log .me {
+  align-self: flex-end; background: rgba(150, 90, 220, .45); border-radius: 12px 12px 4px 12px; color: #fff;
+}
+#panel:not(.hidden) #bubble { display: flex; flex-direction: column; }
+#panel:not(.hidden) #cur:not(:empty) { width: fit-content; margin-top: 6px; }
+#panel:not(.hidden) #log:not(:empty) + #cur:not(:empty) { border-top: 0; padding-top: 6px; }
+#panel:not(.hidden) #bubble.empty { display: none; }
+/* 收起时：只留她最近说的一句，不显示记录 */
+#panel.hidden #log { display: none; }
+#panel.hidden #bubble:has(#cur:empty) { display: none; }
+
+/* 收起：只剩她说的话 + 一个小按钮 */
+#btn-open {
+  align-self: flex-end; border: 1px solid rgba(var(--c), .35); border-radius: 14px; padding: 4px 12px; cursor: pointer;
+  background: rgba(20, 12, 34, .6); color: #eadfff; font: inherit; font-size: 12px;
+  opacity: 0; transition: opacity .25s;
+}
+body:hover #btn-open { opacity: 1; }
+#panel:not(.hidden) #btn-open, #panel.hidden #card { display: none; }
+
+/* ---------- 关掉前问一下 */
+#quit-ask { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(8, 4, 16, .55); }
+#quit-ask[hidden] { display: none; }
+#quit-ask .box {
+  width: min(300px, 92vw); padding: 16px; border-radius: 16px;
+  background: rgba(24, 14, 40, .96); border: 1px solid rgba(255, 150, 190, .35); box-shadow: 0 10px 30px rgba(0, 0, 0, .5);
+}
+#quit-ask .title { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+#quit-ask .sub { font-size: 12px; color: #c9bbe2; margin-bottom: 14px; }
+#quit-ask code { background: rgba(255, 255, 255, .1); padding: 0 4px; border-radius: 4px; }
+
+/* ---------- 最小化：只剩角落里的小球 */
+#mini { display: none; }
+body.mini > *:not(#mini):not(script) { display: none !important; }
+body.mini #mini { display: block; position: fixed; inset: 0; cursor: grab; touch-action: none; }
+body.mini #mini:active { cursor: grabbing; }
+#mini-cv { position: absolute; inset: 0; width: 100%; height: 100%; }
+#mini-badge { position: absolute; right: 32px; top: 30px; display: grid; place-items: center; border-radius: 50%; pointer-events: none; }
+#mini-badge[hidden] { display: none; }
+#mini-badge.dot { width: 9px; height: 9px; background: #ff6f9f; border: 1.5px solid #fff; box-shadow: 0 0 6px #ff6f9f; }
+#mini-badge.ask {
+  width: 17px; height: 17px; right: 28px; top: 26px; font: 700 12px/1 sans-serif; color: #3a2400;
+  background: #ffc860; border: 1.5px solid #fff; box-shadow: 0 0 8px #ffc860; animation: beat 1.1s ease-in-out infinite;
+}
+
+/* ---------- 窗口边框：一圈细边 + 很淡的底色，看得出窗口的范围 */
+#frame {
+  position: fixed; inset: 1px; z-index: -1; pointer-events: none; border-radius: 20px;
+  border: 1px solid rgba(var(--c), .32);
+  background: linear-gradient(180deg, rgba(20, 11, 36, .74), rgba(9, 5, 18, .84));
+  box-shadow: inset 0 0 30px rgba(var(--c), .08);
+  transition: border-color .4s, box-shadow .4s;
+}
+#frame::after {   /* 四个角：亮一点的短边，像取景框 */
+  content: ""; position: absolute; inset: -1px; border-radius: 20px;
+  --k: rgba(var(--c), .95);
+  background:
+    linear-gradient(var(--k), var(--k)) left 18px top 0 / 22px 1.5px, linear-gradient(var(--k), var(--k)) left 0 top 18px / 1.5px 22px,
+    linear-gradient(var(--k), var(--k)) right 18px top 0 / 22px 1.5px, linear-gradient(var(--k), var(--k)) right 0 top 18px / 1.5px 22px,
+    linear-gradient(var(--k), var(--k)) left 18px bottom 0 / 22px 1.5px, linear-gradient(var(--k), var(--k)) left 0 bottom 18px / 1.5px 22px,
+    linear-gradient(var(--k), var(--k)) right 18px bottom 0 / 22px 1.5px, linear-gradient(var(--k), var(--k)) right 0 bottom 18px / 1.5px 22px;
+  background-repeat: no-repeat; opacity: .75; transition: opacity .3s;
+}
+body:hover #frame { border-color: rgba(var(--c), .55); }
+body:hover #frame::after { opacity: 1; }
+body:not([data-state=idle]):not([data-state=offline]) #frame::after { animation: corners 1.4s ease-in-out infinite; }
+@keyframes corners { 50% { opacity: .35; } }
+
+/* ---------- 隐藏界面：只留她自己；鼠标移上去还能看到按钮（点眼睛恢复） */
+body.ui-off #panel, body.ui-off #picks { display: none; }   /* 状态牌留着：隐藏界面时也要看得到她在干嘛 */
+body.ui-off #btn-chat { display: none; }
+body.ui-off #btn-ui { background: rgba(110, 70, 180, .75); }
+body.ui-off #btn-ui svg path { stroke-dasharray: 2 2; }
+
+/* ---------- 点阵风格的面板（覆盖上面的底色） */
+#bubble, #card, #confirm, #pill, .tools button, #btn-open, #quit-ask .box {
+  background-image: radial-gradient(rgba(var(--c), .16) .8px, transparent 1.1px);
+  background-size: 6px 6px;
+}
+#bubble { background-color: rgba(14, 8, 26, .82); border-color: rgba(var(--c), .28); }
+#card { background-color: rgba(12, 7, 22, .86); border: 1px solid rgba(var(--c), .26); box-shadow: 0 0 18px rgba(var(--c), .08), 0 8px 24px rgba(0, 0, 0, .4); }
+#confirm { background-color: rgba(48, 22, 10, .9); border-color: rgba(255, 196, 96, .6); box-shadow: 0 0 16px rgba(255, 196, 96, .18); }
+#pill { background-color: rgba(12, 7, 22, .7); }
+.tools button { background-color: rgba(12, 7, 22, .7); border-color: rgba(var(--c), .22); }
+#panel:not(.hidden) #bubble { background-color: rgba(12, 7, 22, .86); }
+#panel:not(.hidden) #log .her, #panel:not(.hidden) #cur:not(:empty) {
+  background: rgba(var(--c), .1); border: 1px solid rgba(var(--c), .18);
+}
+#panel:not(.hidden) #log .me { background: rgba(var(--c), .34); border: 1px solid rgba(var(--c), .45); }
+#input { background: rgba(0, 0, 0, .28); border-color: rgba(var(--c), .22); }
+#form button { background: rgba(var(--c), .22); border: 1px solid rgba(var(--c), .35); }
+#dot { box-shadow: 0 0 0 2px rgba(var(--c), .18), 0 0 6px rgb(var(--c)); }
+
+/* ---------- 动效 */
+/* 新的一条消息：从一团模糊的点里慢慢清楚地浮上来 */
+#log > div { animation: appear .5s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes appear { from { opacity: 0; transform: translateY(8px) scale(.98); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+/* 聊天记录顶上淡出，不是一刀切 */
+#panel:not(.hidden) #bubble { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px); mask-image: linear-gradient(to bottom, transparent 0, #000 22px); }
+/* 她在想 / 在做事：一排小点像波一样起伏 */
+#typing { display: none; align-self: flex-start; gap: 4px; padding: 6px 12px; height: 22px; align-items: center; }
+body[data-state=thinking] #typing, body[data-state=working] #typing { display: flex; }
+#typing i { width: 4px; height: 4px; border-radius: 50%; background: rgb(var(--c)); box-shadow: 0 0 5px rgba(var(--c), .8); animation: hop 1.1s ease-in-out infinite; }
+#typing i:nth-child(2) { animation-delay: .09s; } #typing i:nth-child(3) { animation-delay: .18s; } #typing i:nth-child(4) { animation-delay: .27s; }
+#typing i:nth-child(5) { animation-delay: .36s; } #typing i:nth-child(6) { animation-delay: .45s; } #typing i:nth-child(7) { animation-delay: .54s; }
+body[data-state=working] #typing i { animation-duration: .7s; }
+@keyframes hop { 0%, 100% { transform: translateY(0); opacity: .35; } 40% { transform: translateY(-6px); opacity: 1; } }
+/* 名字上一道光慢慢扫过 */
+#name {
+  background: linear-gradient(100deg, #f6efff 40%, rgb(var(--c)) 50%, #f6efff 60%) 0 0 / 300% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: sheen 6s linear infinite;
+}
+@keyframes sheen { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+/* 输入框获得焦点时，边上的光慢慢呼吸 */
+#input:focus { animation: breathe 2.6s ease-in-out infinite; }
+@keyframes breathe { 50% { box-shadow: 0 0 16px rgba(var(--c), .4); } }
+/* 发送按钮按下去有点弹性 */
+#form button { transition: transform .12s, background .2s; }
+#form button:active { transform: scale(.88); }
+/* 状态牌换状态时闪一下 */
+#status { transition: color .4s; }
+
+/* ---------- 窗口窄的时候：文字不竖排，按钮只留图标 */
+#card-head > span, #card-head button, .tools button.pick, #pill { white-space: nowrap; }
+#card-head > span:first-child { flex-shrink: 0; }
+#card-head button.speak { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#form textarea { min-width: 0; }
+@media (max-width: 360px) {
+  #card-head > span:first-child { display: none; }
+  #panel { left: 6px; right: 6px; }
+  #panel:not(.hidden) #log > div, #panel:not(.hidden) #cur:not(:empty) { max-width: 94%; }
+}
+
+/* ---------- 右边的拉近/拉远：竖着的滑轨，上 = 拉近 */
+#zoom { position: fixed; right: 8px; top: 50%; transform: translateY(-50%); flex-direction: column; align-items: center; gap: 6px;
+  padding: 6px 4px; border-radius: 12px; background: rgba(20, 12, 34, .45); -webkit-app-region: no-drag; }
+#zoom[hidden] { display: none; }
+#zoom button { font-size: 15px; line-height: 1; }
+#zoom-range { writing-mode: vertical-lr; direction: rtl; width: 18px; height: 150px; margin: 0; accent-color: #b98cff; cursor: pointer; -webkit-app-region: no-drag; }
+body.mini #zoom { display: none; }

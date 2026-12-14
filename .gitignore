@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+node_modules/
+*.pyc
+assistant/memory/
+assistant/sessions/
+assistant/.runtime/
+assistant/logs/
+assistant/tasks.json
+offsite/
