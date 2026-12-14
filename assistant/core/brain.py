@@ -721,7 +721,7 @@ class Brain:
         if kind == "user":
             state.touch_user()
         if kind not in ("proactive", "self"):
-            memory.log("user", (f"（发了{len(images)}张图片）" if images else "") + text, via=via)  # 图本身不存  # 主动开口的提示不是对方说的话，不进对话记录
+            memory.log("user", (f"（发了{len(images)}张图片）" if images else "") + text, via="task" if kind == "task" else via)  # 图不存；主动开口的提示不进记录；定时任务的提示标 task（整理记忆只在对方真说了话时开始）
         kind_budget = "user" if kind == "user" else "task"
         no_log = kind == "self"  # 额度到了的提示不是她说的；她自己找事做时的自言自语也没人听：都不进对话记录
         used_names: set[str] = set()  # 这一轮成功调用过的工具（说到做到的核对用；失败、被拒的不算）

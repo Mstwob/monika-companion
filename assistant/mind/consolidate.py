@@ -492,6 +492,8 @@ def maybe_run(client, now: dt.datetime | None = None, force: bool = False) -> li
         days = pending(_read_watermark())
         if not days:
             return []
+        if not force and not any(e.get("role") == "user" and e.get("via") != "task" for es in days.values() for e in es):
+            return []  # 只有她自己跑的定时任务（巡看、提醒），对方没说新的话：不算聊了一段，等对方下次说话时一起整理
         last = max(e["t"] for es in days.values() for e in es)
         if not force and (now - dt.datetime.fromisoformat(last)).total_seconds() < SESSION_IDLE_RESET:
             return []  # 还在聊

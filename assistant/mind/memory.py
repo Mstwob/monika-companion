@@ -359,7 +359,8 @@ VOICE_MARK = "〔语音〕"  # 这句是语音识别出来的（可能有错字�
 
 
 def log(role: str, text: str, via: str = "") -> None:
-    """via="voice"：这句是语音识别出来的，记下来源；整理记忆时对这种话更小心（识别错的句子被当真记过，2026-12-12）。"""
+    """via="voice"：这句是语音识别出来的，记下来源；整理记忆时对这种话更小心（识别错的句子被当真记过，2026-12-12）。
+    via="task"：定时任务到点时给她的提示（不是对方说的）；只有这种新内容时不整理记忆。"""
     SESS.mkdir(parents=True, exist_ok=True)
     now = dt.datetime.now()
     rec = {"t": now.isoformat(timespec="seconds"), "role": role, "text": text}

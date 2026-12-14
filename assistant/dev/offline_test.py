@@ -554,6 +554,27 @@ for hm in ((2, 0), (2, 1), (2, 6), (2, 30), (3, 30)):
     except ConnectionError: pass
 results.append(ok(Down.n == 4 and CS._read_watermark() == f"{day}T23:30:00", "整理时没网：越等越久地重试，但不放弃这段"))
 CS._fail.update(n=0, until=None)
+# 定时任务（每 5 分钟巡看一次）写进对话记录的只有她自己的事：对方没说新的话就不整理（12-13 这样整理了 135 次，日记反复重写）
+_sess0, _wm0 = memory.SESS, CS._read_watermark()
+memory.SESS = tmp / "sess_task"
+CS._write_watermark("2026-12-13T00:00:00")
+_bt = B.Brain(client=Fake([resp([text("还在跑")], "end_turn")]))
+_bt.ask("【定时任务 #abc，是你之前替对方设的，不是对方刚说的话】看一眼 Claude 窗口", kind="task")
+_sl = [_j.loads(l) for f in memory.SESS.glob("*.jsonl") for l in f.read_text().splitlines()]
+_cnt = Fake([resp([text('{"summary": "被截断')], "end_turn") for _ in range(3)])
+def _tidy_n(at):
+    try: CS.maybe_run(_cnt, at)
+    except ValueError: pass
+    return len(_cnt.seen)
+_later = _d.datetime.now() + _d.timedelta(minutes=10)
+_n1 = _tidy_n(_later)
+memory.log("user", "那个渲染好了吗")
+_n2 = _tidy_n(_later + _d.timedelta(minutes=1))
+results.append(ok(_sl and _sl[0].get("via") == "task" and _sl[1]["role"] == "assistant" and _n1 == 0 and _n2 == 1,
+                  "定时任务的提示在对话记录里标 via=task；只有定时任务时不整理，对方说了话才整理（连着前面的一起）"))
+CS._fail.update(n=0, until=None)
+memory.SESS = _sess0
+CS._write_watermark(_wm0)
 memory.MEM, memory.SESS = tmp / "mem4", tmp / "sess4"
 memory.add_diary("2026-01-05 20:00", "澪说准备搬家")
 rd = memory.recent_diary()
