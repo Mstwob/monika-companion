@@ -72,7 +72,9 @@ import tasks
 import memory
 import voice
 import brain
-from brain import Brain, audit
+import executor
+from brain import Brain
+from executor import audit
 from config import (AUTO_FOLLOW, WAKE_WORD, BARGE_IN, CONFIRM_TIMEOUT, END_SILENCE, FOLLOWUP_SECONDS, HOST, PORT, RUNTIME,
                     SPEAK_TYPED, TOKEN_FILE, WAKE_MAX_LEN, WAKE_UPLOADS)
 
@@ -934,7 +936,7 @@ def main():
         m.remote = tg.Telegram(m, tok)
         m.remote.start()
         # 她找到好东西发到手机（send_to_phone）：经 Telegram 的发送线程发；没绑定就发不了
-        brain.PHONE = lambda text, r=m.remote: bool(r.bound) and (r.out.put((r.send, ("🔎 " + text,))) or True)
+        executor.PHONE = lambda text, r=m.remote: bool(r.bound) and (r.out.put((r.send, ("🔎 " + text,))) or True)
     print(f"Monika 服务：ws://{HOST}:{a.port}/ws（token 在 {TOKEN_FILE}）")
     web.run_app(m.app(token), host=HOST, port=a.port, print=None)
 

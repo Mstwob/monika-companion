@@ -70,14 +70,14 @@ must never screenshot in `assistant/screen_blocklist.txt`.
 
 ```bash
 cd assistant
-.venv/bin/python offline_test.py   # offline: fake Claude client, fake hyprctl/ydotool/wtype, temp dirs
-.venv/bin/python eval.py           # 34 behaviour evals against the real API with a fake computer (~$0.1)
+.venv/bin/python dev/offline_test.py   # offline: fake Claude client, fake hyprctl/ydotool/wtype, temp dirs
+.venv/bin/python dev/eval.py           # 34 behaviour evals against the real API with a fake computer (~$0.1)
 ```
 
 ## Layout
 
 - `assistant/` — service (`server.py`, WebSocket on 127.0.0.1 with a token; protocol documented at the top),
-  brain/tool loop (`brain.py`, `tools.py`, `prompts/abilities.md`), memory (`memory.py`, `recall.py`,
+  brain/tool loop (`brain.py`, `tools.py`, `prompts/abilities.md`), tool execution and risk checks (`executor.py`), memory (`memory.py`, `recall.py`,
   `consolidate.py`), voice (`voice.py`), computer use (`screen.py`, `computer.py`, `ui.py`, `browser.py`),
   autonomy (`state.py`, `proactive.py`, `saydo.py`, `presence.py`, `senses.py`), tools (`ledger.py`, `table.py`,
   `script.py`, `tasks.py`, `job.py`), phone (`tg.py`), backup (`offsite.py`).
@@ -88,7 +88,7 @@ Prompts and comments are in Chinese; the companion speaks Chinese by default.
 ## Disclaimer
 
 This is a personal project. The assistant can run shell commands and control your mouse and keyboard — read
-`brain.py` (`RISKY_RE`, `SECRET_RE`) and `prompts/abilities.md` before trusting it with your machine.
+`executor.py` (`RISKY_RE`, `SECRET_RE`) and `prompts/abilities.md` before trusting it with your machine.
 It is not affiliated with Anthropic. MIT licensed.
 
 ---
@@ -182,10 +182,10 @@ cp .env.example .env          # 至少填 ANTHROPIC_API_KEY；要说话再填 GR
 ### 测试
 ```bash
 cd assistant
-.venv/bin/python offline_test.py   # 离线测试：假的 Claude、假的 hyprctl/ydotool/wtype，全部写临时目录，不花钱
-.venv/bin/python eval.py           # 评测：34 个任务，调真实接口 + 假电脑，一遍约 0.1 美元
+.venv/bin/python dev/offline_test.py   # 离线测试：假的 Claude、假的 hyprctl/ydotool/wtype，全部写临时目录，不花钱
+.venv/bin/python dev/eval.py           # 评测：34 个任务，调真实接口 + 假电脑，一遍约 0.1 美元
 ```
 
 ### 提醒
-她能执行命令、操作键盘鼠标。危险操作由代码要求确认，但用之前请先看看 `brain.py` 里的风险判断（`RISKY_RE`、`SECRET_RE`）。
+她能执行命令、操作键盘鼠标。危险操作由代码要求确认，但用之前请先看看 `executor.py` 里的风险判断（`RISKY_RE`、`SECRET_RE`）。
 个人项目，与 Anthropic 无关。MIT 许可。

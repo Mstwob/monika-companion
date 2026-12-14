@@ -23,7 +23,7 @@ from config import DATA, MODEL, RUNTIME, SESSION_IDLE_RESET
 MEMORY_MODEL = os.environ.get("MONIKA_MEMORY_MODEL", "claude-sonnet-5-5")
 REFLECTED = RUNTIME / "reflected_on"   # 上次"反思"是哪天（一天一次）
 
-LOG_DIR = DATA / "logs"   # 操作日志（brain.audit 写的）；测试里换成临时目录
+LOG_DIR = DATA / "logs"   # 操作日志（executor.audit 写的）；测试里换成临时目录
 MAX_OPS_CHARS = 8000
 DUMP_CHARS = 24000  # 现有记忆给全文；总量超过这么多时，最久没更新的只给开头，并且这次不许改它们
 

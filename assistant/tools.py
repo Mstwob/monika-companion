@@ -1,4 +1,4 @@
-"""给 Claude 的工具定义（名字、说明、参数）。工具的实现在 brain._run_tool 和各模块里。
+"""给 Claude 的工具定义（名字、说明、参数）。工具的实现在 executor._run_tool 和各模块里。
 
 这里的说明文字她每轮都会看到，改了会让提示缓存重写一次。"""
 import browser

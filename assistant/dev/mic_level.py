@@ -1,7 +1,7 @@
 """找麦克风合适的音量：你一直说话（比如从一数到四十），它每 4 秒换一档系统麦克风音量，量出每档的说话音量和是否顶满，
 最后把麦克风设到最合适的那档，并记在 .runtime/mic_volume.json 里（Monika 启动时照着设）。只在本机量音量，不存录音、不上传。
 
-    .venv/bin/python mic_level.py
+    .venv/bin/python dev/mic_level.py
 """
 import json
 import subprocess
@@ -10,6 +10,10 @@ import threading
 import time
 
 import numpy as np
+
+import sys
+ASSIST = Path(__file__).resolve().parent.parent  # assistant/（开发脚本放在 assistant/dev/ 里）
+sys.path.insert(0, str(ASSIST))
 
 from config import RUNTIME
 

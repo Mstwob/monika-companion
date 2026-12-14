@@ -284,3 +284,7 @@ body[data-state=working] #typing i { animation-duration: .7s; }
 #zoom button { font-size: 15px; line-height: 1; }
 #zoom-range { writing-mode: vertical-lr; direction: rtl; width: 18px; height: 150px; margin: 0; accent-color: #b98cff; cursor: pointer; -webkit-app-region: no-drag; }
 body.mini #zoom { display: none; }
+
+/* ---------- 打开聊天时只占下半部分，上面露出她（用户 2026-12-14：以前记录铺满整个窗口，把她整个挡住）。
+   记录区最高 = 窗口高的 55% 减去下面输入框那块；底色淡一点，挡住的那一截也能透出她 */
+#panel:not(.hidden) #bubble { max-height: max(140px, calc(55vh - 120px)); background-color: rgba(12, 7, 22, .55); }

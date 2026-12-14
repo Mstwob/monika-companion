@@ -110,7 +110,7 @@ def overview() -> str:
 
 
 def tool(args: dict, confirm, run, cancel=None, extra: dict | None = None) -> str:
-    """run(cmd, cancel, timeout) 是 brain.run_shell（从外面传进来，免得互相 import）。"""
+    """run(cmd, cancel, timeout) 是 executor.run_shell（从外面传进来，免得互相 import）。"""
     extra = extra if extra is not None else {}
     act = str(args.get("action") or "")
     if act not in ACTIONS:

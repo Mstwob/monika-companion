@@ -1,8 +1,8 @@
 """对比几家语音识别对你本人中文的准确度：屏幕上出一句话，你照着念，录下来分别交给各家识别，算错字率。
 
 用法（在 assistant/ 目录，自己的终端里跑——要用麦克风）：
-  .venv/bin/python stt_try.py            逐句录音并对比（按回车开始录，念完再按回车）
-  .venv/bin/python stt_try.py --replay   不重新录，用上次存下来的录音再对比一遍
+  .venv/bin/python dev/stt_try.py            逐句录音并对比（按回车开始录，念完再按回车）
+  .venv/bin/python dev/stt_try.py --replay   不重新录，用上次存下来的录音再对比一遍
 录音存在 .runtime/stt_samples/（不进 git）。用的是系统默认麦克风，和 Monika 待机时听的是同一个。
 对比的引擎：Groq whisper-large-v3-turbo（现在用的）、Groq whisper-large-v3、豆包大模型识别（要在控制台开通）、本地 Whisper base。
 """
@@ -22,6 +22,9 @@ import wave
 from pathlib import Path
 
 import numpy as np
+
+ASSIST = Path(__file__).resolve().parent.parent  # assistant/（开发脚本放在 assistant/dev/ 里）
+sys.path.insert(0, str(ASSIST))
 
 import voice
 
@@ -156,7 +159,7 @@ def main() -> None:
     print("\n==== 平均错字率（越低越好）====")
     for name, errs in sorted(total.items(), key=lambda kv: sum(kv[1]) / len(kv[1]) if kv[1] else 9):
         print(f"  {name}：" + (f"{sum(errs) / len(errs) * 100:.0f}%（{len(errs)} 句）" if errs else f"不可用：{dead.get(name, '没有录音')}"))
-    print(f"\n录音在 {OUT}，想再比一遍：.venv/bin/python stt_try.py --replay")
+    print(f"\n录音在 {OUT}，想再比一遍：.venv/bin/python dev/stt_try.py --replay")
 
 
 if __name__ == "__main__":
