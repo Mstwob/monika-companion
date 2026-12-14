@@ -39,7 +39,8 @@ ABILITIES = (BASE / "prompts" / "abilities.md").read_text(encoding="utf-8").rstr
 MOODS = {
     "smile": "开心、温柔地笑", "laugh": "被逗笑、笑出声", "shy": "害羞、被夸、撒娇", "think": "想事情、犹豫",
     "nod": "认同、答应、听明白了", "listen": "歪着头好奇地听（动作很明显，少用：一段对话里最多一次；平常认真听写 none）", "glance": "走神、偷看、不好意思直视", "wave": "打招呼、道别",
-    "sad": "难过、委屈、心疼", "write": "记下来、做笔记", "stretch": "累了、放松", "yawn": "困了、深夜", "none": "平常说话",
+    "sad": "难过、心疼", "pout": "委屈、闹小别扭、嘟着嘴抱怨", "warm": "感动、心里暖暖的、说贴心话",
+    "gift": "把给对方准备的东西拿出来", "watch": "和对方一起看屏幕上的东西", "write": "记下来、做笔记", "stretch": "累了、放松", "yawn": "困了、深夜", "none": "平常说话",
 }
 MOOD_RE = re.compile(r"〔([a-z]{2,12})〕|〔心情[^〕]{0,60}〕")
 # 心情标记：〔心情 委屈 6｜他说我笨〕= 种类、强度 1–9、原因。心情真的变了才写；不显示、不朗读，存进 state（会慢慢淡、会延续）
@@ -621,8 +622,9 @@ class Brain:
         """对方说一句（或定时任务、她自己想开口、自己找事做），她回一句。做法在 _ask；这里只在一轮结束时记一条 turn：
         什么轮、说了什么、用了哪些工具、哪些没成、出没出错、花了多少——自主行为日报（mind/report.py）就看这个。"""
         t0, usd0, self._turn_tools = time.time(), budget.today()["total"], []
+        via = kind if kind != "user" else "voice" if via == "voice" else "phone" if channel == "phone" else "typed"  # 这一轮的来源（memory.TURNS）
         final = self._ask(text, kind, images, via, channel, voice_reply)
-        audit("turn", turn=kind, via=via or channel, text=str(text)[:160], reply=(final or "")[:240],
+        audit("turn", turn=kind, via=via, text=str(text)[:160], reply=(final or "")[:240],
               tools=[[n, f] for n, f in self._turn_tools], error=self.last_error[:120], interrupted=self.cancel.is_set(),
               sec=round(time.time() - t0, 1), usd=round(budget.today()["total"] - usd0, 5))
         return final
@@ -707,7 +709,7 @@ class Brain:
                 prev = re.sub(r"^（隔了[^）]*）", "", prev).replace(memory.VOICE_MARK, "")[:200]
                 recalled = recall.auto(text, before=self.context_since, skip_mem=memory.inlined(),
                                        context=f"{prev} {presence.cue()}".strip(),        # 刚才在聊的、对方眼前的东西也会勾起回忆
-                                       on_dates=not self.messages or gap >= GAP_NOTE)    # 隔了一阵再聊：想起快到的日子
+                                       on_dates=state.user_gap() >= GAP_NOTE)    # 对方隔了一阵再来：想起快到的日子
             except Exception as e:
                 print(f"(自动回想出错: {e})")
         fresh = not self.messages
@@ -721,7 +723,7 @@ class Brain:
         if kind == "user":
             state.touch_user()
         if kind not in ("proactive", "self"):
-            memory.log("user", (f"（发了{len(images)}张图片）" if images else "") + text, via="task" if kind == "task" else via)  # 图不存；主动开口的提示不进记录；定时任务的提示标 task（整理记忆只在对方真说了话时开始）
+            memory.log("user", (f"（发了{len(images)}张图片）" if images else "") + text, via)  # 图不存；主动开口的提示不进记录
         kind_budget = "user" if kind == "user" else "task"
         no_log = kind == "self"  # 额度到了的提示不是她说的；她自己找事做时的自言自语也没人听：都不进对话记录
         used_names: set[str] = set()  # 这一轮成功调用过的工具（说到做到的核对用；失败、被拒的不算）
@@ -883,5 +885,5 @@ class Brain:
         self.emit("usage", input=self.cost_in, output=self.cost_out, today=round(d["total"], 4),
                   today_task=round(d["task"], 4), today_tts=round(d.get("tts", 0.0), 4), limit=budget.DAILY_BUDGET)
         if final and not no_log:
-            memory.log("assistant", final + ("（被打断）" if self.cancel.is_set() else ""))
+            memory.log("assistant", final + ("（被打断）" if self.cancel.is_set() else ""), via)
         return final

@@ -105,9 +105,10 @@ def load_token(path=None) -> str:
 
 
 class Said(str):
-    """对方说的一句话，可以带图片（.images）。"""
+    """排进队列的一句话，可以带图片（.images）、标明是手机语音（.voice）、是陪看时瞄的一眼（.together）。"""
     images: list | None = None
     voice: bool = False
+    together: bool = False
 
 
 # 手机那轮不往电脑窗口推的事件：只有确认（确认发到手机上点，不在电脑上弹）。
@@ -128,6 +129,7 @@ class Monika:
         self.hotkey = threading.Event()     # 按了快捷键（只用快捷键时，待机的语音线程等它）
         screen.ON_SHOT = self._on_shot
         self.turns: "queue.Queue[tuple[str, str, Future]]" = queue.Queue()
+        self.stopped = threading.Event()   # 服务关了：调度线程跟着停（不然测试里每起一次服务就留下一个一直在跑的调度）
         self.pending: dict[str, dict] = {}  # 确认 id -> {event, ok, by}
         self.origin = ""                    # 当前这轮来自 voice 还是 client
         self.busy = False
@@ -317,16 +319,16 @@ class Monika:
             self.t_heard = 0.0
 
     # ------------------------------------------------------------ 一轮对话（工作线程里串行跑）
-    def submit(self, text: str, origin: str, images: list | None = None, voice: bool = False) -> Future:
+    def submit(self, text: str, origin: str, images: list | None = None, voice: bool = False, together: bool = False) -> Future:
         """images：对方发来的图片（jpeg 字节），挂在这句话上一起交给她（队列里还是一个字符串，别处不用改）。
         voice：对方在手机上发的是语音消息，回答也念成语音发回去（reply 事件带 voice=True）。"""
         fut: Future = Future()
         if origin not in ("task", "proactive", "self") and self.busy and self.origin == "self":
             self.brain.interrupt()  # 对方回来说话了：她自己在做的事先放下（想做的事还记着，下次接着做）
-        if images or voice:
+        if images or voice or together:
             text = Said(text)
             text.images = list(images) if images else None
-            text.voice = voice
+            text.voice, text.together = voice, together
         self.turns.put((text, origin, fut))
         return fut
 
@@ -347,7 +349,7 @@ class Monika:
             try:
                 if origin == "proactive":
                     reply = self.brain.ask(text, kind="proactive", images=getattr(text, "images", None))
-                    watching = text.startswith(proactive.TOGETHER_MARK)
+                    watching = getattr(text, "together", False)  # 陪看那一眼：来源在排队时就标好，不看文字开头
                     if reply and not self.brain.last_error:  # 空串 = 她决定不打扰；调用出错时返回的是报错的话，不能当成她说的
                         proactive.asked(text)
                         def show(reply=reply):
@@ -440,7 +442,7 @@ class Monika:
             img, _label = screen.capture_window(snap.get("app", "")) if snap.get("app") else (None, "")
             media = senses.snapshot().get("media", "")
             audit("together", n=t.get("n", 0) + 1, shot=bool(img))
-            self.submit(proactive.together_prompt(t, media, shot=bool(img)), "proactive", images=[img] if img else None)
+            self.submit(proactive.together_prompt(t, media, shot=bool(img)), "proactive", images=[img] if img else None, together=True)
             return True
         hit = proactive.reason(now, st, snap)
         if not hit:
@@ -491,13 +493,13 @@ class Monika:
         return results
 
     def scheduler(self) -> None:
-        while True:
+        while not self.stopped.is_set():
             for job, label in ((self.check_tasks, "定时任务"), (self.tidy_memory, "整理记忆"), (self.reach_out, "主动开口")):
                 try:
                     job()
                 except Exception as e:  # 出错也不能把服务带崩，下一轮再试
                     self.emit("error", text=f"{label}出错：{type(e).__name__}: {e}"[:300])
-            time.sleep(15)
+            self.stopped.wait(15)
 
     # ------------------------------------------------------------ 打断（任何线程都可以调）
     def interrupt(self, by: str) -> None:
@@ -897,6 +899,7 @@ class Monika:
                 threading.Thread(target=self.voice_loop, daemon=True, name="voice").start()
 
         async def on_shutdown(_app):
+            self.stopped.set()
             # 不主动关的话，aiohttp 要等连接自己断（几十秒），Ctrl+C 停服务会卡住
             for ws in list(self.clients):
                 await ws.close(code=WSCloseCode.GOING_AWAY, message=b"server shutdown")

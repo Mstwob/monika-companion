@@ -492,7 +492,7 @@ def maybe_run(client, now: dt.datetime | None = None, force: bool = False) -> li
         days = pending(_read_watermark())
         if not days:
             return []
-        if not force and not any(e.get("role") == "user" and e.get("via") != "task" for es in days.values() for e in es):
+        if not force and not any(memory.from_person(e) for es in days.values() for e in es):
             return []  # 只有她自己跑的定时任务（巡看、提醒），对方没说新的话：不算聊了一段，等对方下次说话时一起整理
         last = max(e["t"] for es in days.values() for e in es)
         if not force and (now - dt.datetime.fromisoformat(last)).total_seconds() < SESSION_IDLE_RESET:
@@ -506,6 +506,9 @@ def maybe_run(client, now: dt.datetime | None = None, force: bool = False) -> li
             pass
         for day in sorted(days)[:MAX_DAYS]:
             for entries in segments(days[day]):  # 一天里隔得久的几段分开整理：一段对话一张片段卡片
+                if not any(memory.from_person(e) for e in entries):  # 这段对方没说话（只有她自己的定时任务、主动开口）：不整理，跳过去
+                    _write_watermark(entries[-1]["t"])
+                    continue
                 try:
                     data = _ask(client, day, entries)
                     results.append(_apply(day, entries[0]["t"][11:16], data, (entries[0]["t"], entries[-1]["t"])))

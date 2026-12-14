@@ -356,6 +356,12 @@ def mark_together(now: dt.datetime | None = None) -> None:
 
 
 # ------------------------------------------------------------ 放进每轮背景的那几行
+def user_gap(now: dt.datetime | None = None) -> float:
+    """对方上次说话到现在多少秒（没说过 = 很久）。"对方刚说过话、隔了一阵再来"都看这个，不看她自己的轮次。"""
+    gap = _ago(load().get("last_user_at", ""), now or dt.datetime.now())
+    return float("inf") if gap is None else gap
+
+
 def _ago(then: str, now: dt.datetime) -> float | None:
     try:
         return (now - dt.datetime.strptime(then, FMT)).total_seconds()

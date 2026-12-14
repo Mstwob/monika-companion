@@ -127,14 +127,14 @@ def _diary_docs(path: Path) -> list[dict]:
 
 
 def _talk_docs(path: Path) -> list[dict]:
-    """一问一答为一条：对方的一句话 + 她接着回的。【定时任务】这种不是对方说的，不要。"""
+    """一问一答为一条：对方的一句话 + 她接着回的。不是对方本人说的（定时任务的提示）不要。"""
     out, cur = [], None
     for e in memory._jsonl(path):
         role, text, t = e.get("role"), e.get("text", ""), e.get("t", "")
         if role == "user":
             if cur:
                 out.append(cur)
-            cur = None if text.startswith("【") else {"t": t, "u": text, "a": [], "voice": e.get("via") == "voice"}
+            cur = {"t": t, "u": text, "a": [], "voice": e.get("via") == "voice"} if memory.from_person(e) else None
         elif role == "assistant" and cur:
             cur["a"].append(text)
     if cur:

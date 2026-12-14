@@ -358,14 +358,26 @@ def forget(name: str) -> str:
 VOICE_MARK = "〔语音〕"  # 这句是语音识别出来的（可能有错字）：给模型看的历史、整理记忆时的对话记录里都带着
 
 
-def log(role: str, text: str, via: str = "") -> None:
-    """via="voice"：这句是语音识别出来的，记下来源；整理记忆时对这种话更小心（识别错的句子被当真记过，2026-12-12）。
-    via="task"：定时任务到点时给她的提示（不是对方说的）；只有这种新内容时不整理记忆。"""
+# 对话记录每一行都带 via：这一轮从哪来。谁说的、要不要当真、算不算"聊过"，都只看它，不看文字开头（2026-12-14 起）。
+PERSON = ("typed", "voice", "phone")          # 对方本人：打字、语音、手机
+TURNS = PERSON + ("task", "proactive", "self")   # 加上她自己的轮次：定时任务、主动开口（含陪看）、自己做事
+
+
+def from_person(e: dict) -> bool:
+    """这一行是不是对方本人说的话（不是定时任务的提示，也不是她说的）。"""
+    if e.get("role") != "user":
+        return False
+    if "via" not in e:  # 2026-12-14 以前的旧记录没有 via：那时只有定时任务的提示以【开头
+        return not str(e.get("text", "")).startswith("【")
+    return e["via"] in PERSON
+
+
+def log(role: str, text: str, via: str) -> None:
+    """via 是这一轮的来源（TURNS 之一），对方那句和她的回答都写。
+    voice：语音识别出来的，整理记忆时对这种话更小心（识别错的句子被当真记过，2026-12-12）。"""
     SESS.mkdir(parents=True, exist_ok=True)
     now = dt.datetime.now()
-    rec = {"t": now.isoformat(timespec="seconds"), "role": role, "text": text}
-    if via:
-        rec["via"] = via
+    rec = {"t": now.isoformat(timespec="seconds"), "role": role, "text": text, "via": via}
     with open(SESS / f"{now.date().isoformat()}.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
@@ -382,14 +394,14 @@ def recent_talk(limit: int = 8, hours: float = 6, now: dt.datetime | None = None
                 e = json.loads(line)
             except ValueError:
                 continue
-            if e.get("t", "") >= since and not e.get("text", "").startswith("【"):  # 【定时任务…】不是对方说的
+            if e.get("t", "") >= since and (e.get("role") == "assistant" or from_person(e)):  # 定时任务的提示不是对方说的
                 rows.append(f"{e['t'][11:16]} {'对方' if e.get('role') == 'user' else '你'}：{e.get('text', '')[:200]}")
     return "\n".join(rows[-limit:])
 
 
 def recent_turns(seconds: float, limit: int = 30, now: dt.datetime | None = None) -> list[dict]:
     """服务重启后接上刚才的对话：从对话日志里取最后一句在 seconds 秒以内的那段，还原成 messages（只有双方说的话）。
-    整理成 user/assistant 交替、以 user 开头、以 assistant 结尾；定时任务那种【…】的轮次不要。"""
+    整理成 user/assistant 交替、以 user 开头、以 assistant 结尾；不是对方本人开头的轮次（定时任务）不要。"""
     if not SESS.exists():
         return []
     now = now or dt.datetime.now()
@@ -399,7 +411,7 @@ def recent_turns(seconds: float, limit: int = 30, now: dt.datetime | None = None
             try:
                 e = json.loads(line)
                 mark = VOICE_MARK if e.get("via") == "voice" and e["role"] == "user" else ""
-                rows.append((dt.datetime.fromisoformat(e["t"]), e["role"], mark + e["text"]))
+                rows.append((dt.datetime.fromisoformat(e["t"]), e["role"], mark + e["text"], from_person(e)))
             except (ValueError, KeyError, TypeError):
                 continue
     if not rows or (now - rows[-1][0]).total_seconds() > seconds:
@@ -409,9 +421,9 @@ def recent_turns(seconds: float, limit: int = 30, now: dt.datetime | None = None
         i -= 1
     out: list[dict] = []
     skip = False
-    for _, role, text in rows[i:]:
+    for _, role, text, person in rows[i:]:
         if role == "user":
-            skip = text.startswith("【")
+            skip = not person
         if skip or role not in ("user", "assistant") or not text.strip():
             continue
         if out and out[-1]["role"] == role:

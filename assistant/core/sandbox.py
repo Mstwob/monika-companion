@@ -48,7 +48,7 @@ def _bin_dir(launchers) -> Path:
     d = Path(tempfile.gettempdir()) / f"monika-sandbox-bin-{os.getuid()}"
     d.mkdir(mode=0o700, exist_ok=True)
     for n in launchers:
-        _write(d / n, '#!/bin/sh\nf=$(mktemp "$MONIKA_LAUNCH/XXXXXX") && printf \'%s\\0\' ' + n
+        _write(d / n, '#!/bin/sh\nf=$(mktemp "$MONIKA_LAUNCH/$(date +%s%N)-XXXX") && printf \'%s\\0\' ' + n
                + ' "$@" > "$f" && mv -f "$f" "$f.req"\n')
     for n, msg in NOT_HERE.items():
         _write(d / n, f"#!/bin/sh\necho '{msg}' >&2\nexit 1\n")
@@ -141,7 +141,7 @@ def pump(launch: Path | None, launchers, env: dict, done: bool = False) -> tuple
     if launch is None:
         return [], []
     opened, refused = [], []
-    for f in sorted(launch.glob("*.req")):
+    for f in sorted(launch.glob("*.req")):  # 文件名以纳秒时间开头：按写下的先后打开
         try:
             argv = f.read_bytes().split(b"\0")[:-1]
             f.unlink()

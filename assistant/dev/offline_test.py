@@ -450,7 +450,7 @@ memory.MEM, memory.SESS = tmp / "mem2", tmp / "sess2"
 memory.write("mom-birthday", "妈妈生日在三月", "you", "妈妈的生日是 3 月 14 日，喜欢收到花")
 memory.add_diary("2026-12-01 20:00", "澪说期末考试压力很大")
 memory.add_diary(_d.date.today().isoformat() + " 21:00", "澪今天心情不错，聊了新买的键盘")
-memory.log("user", "我最喜欢的乐队是 Radwimps")
+memory.log("user", "我最喜欢的乐队是 Radwimps", "typed")
 r = memory.search("妈妈 生日")
 results.append(ok("mom-birthday" in r and "键盘" not in r, "检索：按中文词找到相关记忆"))
 results.append(ok("考试" in memory.search("考试压力") and "Radwimps" in memory.search("radwimps 乐队"), "检索：能搜到日记和以前对话的原话"))
@@ -570,7 +570,7 @@ def _tidy_n(at):
     return len(_cnt.seen)
 _later = _d.datetime.now() + _d.timedelta(minutes=10)
 _n1 = _tidy_n(_later)
-memory.log("user", "那个渲染好了吗")
+memory.log("user", "那个渲染好了吗", "typed")
 _n2 = _tidy_n(_later + _d.timedelta(minutes=1))
 results.append(ok(_sl and _sl[0].get("via") == "task" and _sl[1]["role"] == "assistant" and _n1 == 0 and _n2 == 1,
                   "定时任务的提示在对话记录里标 via=task；只有定时任务时不整理，对方说了话才整理（连着前面的一起）"))
@@ -581,7 +581,7 @@ memory.MEM, memory.SESS = tmp / "mem4", tmp / "sess4"
 memory.add_diary("2026-01-05 20:00", "澪说准备搬家")
 rd = memory.recent_diary()
 results.append(ok("搬家" in rd and "没聊过" in rd, "隔了很久回来：日记不是空的，带上更早的最后几条"))
-memory.log("assistant", "这么晚还没睡呀"); memory.log("assistant", "好呀，我看看"); memory.log("user", "我还没睡")
+memory.log("assistant", "这么晚还没睡呀", "proactive"); memory.log("assistant", "好呀，我看看", "typed"); memory.log("user", "我还没睡", "typed")
 results.append(ok(memory.nagged() == 1 and "催过对方睡觉/休息 1 次" in B.build_system(), "催过睡就在 system 里提醒自己别再催（只数她自己说的）"))
 memory.MEM, memory.SESS = old_mem, old_sess
 results.append(ok("催过对方" not in B.build_system() or memory.nagged() > 0, "没催过就不写这一行"))
@@ -1976,7 +1976,7 @@ results.append(ok("这句话让你想起的" in _sysd and "想买二手相机" i
                   and B.TURN_MARK not in str(_bb.messages),
                   "大脑：每轮自动回想的内容跟在这句话前面（不进 system），这轮完了历史里只留原话"))
 _b1 = B.Brain(client=Fake([])); _b1.resume = True; _b1.earlier = "前面聊过相机"; _b1.context_since = "2026-01-01T00:00:00"; _b1._save_earlier()
-memory.log("user", "刚才说到哪了"); memory.log("assistant", "说到相机呀")
+memory.log("user", "刚才说到哪了", "typed"); memory.log("assistant", "说到相机呀", "typed")
 _b2 = B.Brain(client=Fake([resp([text("嗯嗯")], "end_turn")])); _b2.resume = True
 _b2.ask("接着说")
 results.append(ok("前面聊过相机" in _b2.client.seen[0]["system"][1]["text"] and any(m["content"] == "刚才说到哪了" for m in _b2.messages),
@@ -1990,8 +1990,8 @@ memory.MEM, memory.SESS = tmp / "mem5", tmp / "sess5"
 _bv = B.Brain(client=Fake([resp([text("嗯")], "end_turn"), resp([text("好")], "end_turn")]))
 _bv.ask("词曲 李宗盛", via="voice"); _bv.ask("这句是打字的")
 _rows = memory._jsonl(sorted(memory.SESS.glob("*.jsonl"))[-1])
-results.append(ok(_rows[0].get("via") == "voice" and _rows[0]["text"] == "词曲 李宗盛" and "via" not in _rows[2],
-                  "语音来的话在对话日志里记了来源（文字本身不变），打字的不带"))
+results.append(ok([r.get("via") for r in _rows] == ["voice", "voice", "typed", "typed"] and _rows[0]["text"] == "词曲 李宗盛",
+                  "对话日志每行都记这一轮的来源（语音、打字；她的回答跟着那一轮），文字本身不变"))
 results.append(ok(_bv.client.seen[0]["messages"][-1]["content"][-1]["text"] == memory.VOICE_MARK + "词曲 李宗盛"
                   and _bv.client.seen[1]["messages"][-1]["content"][-1]["text"] == "这句是打字的", "给模型看的历史里语音的话带〔语音〕标记"))
 _tr = CS._transcript(_rows)
@@ -2698,6 +2698,76 @@ results.append(ok("12:00–14:00 #abc123" in _day and "共 3 次，出错或有�
 results.append(ok("和对方聊了 1 轮" in _day and "要留意" in _day and RP.day("2026-12-19", _rd).count("0 次") >= 3, "日报：聊天轮次单算；没日志的一天也能出"))
 _sum = RP.summary(3, _rd, __import__("datetime").date(2026, 12, 21))
 results.append(ok("| 2026-12-20 | 2 | 1 | 0 | 3 | 1 | 2 |" in _sum and "2026-12-19" not in _sum, "最近几天汇总：每天各种自主行为几次、出错几次"))
+
+# ---- 24 小时自激模拟：对方一整天不说话（白天在电脑前、中午和夜里走开），定时任务每 5 分钟一次、陪看、主动开口、自己做事、整理记忆都开着。
+# 一个自主循环写下的东西不能变成另一个循环的触发条件（12-13 定时任务让整理记忆跑了 135 次）。以后加新的自主循环，在这里加上它
+import types as _ty, datetime as _rdt, time as _tS
+from mind import offsite as _OF
+class _Clk: now = _rdt.datetime(2026, 12, 21, 0, 0)
+class _FDT(_rdt.datetime):
+    @classmethod
+    def now(cls, tz=None): return _Clk.now
+class _FD(_rdt.date):
+    @classmethod
+    def today(cls): return _Clk.now.date()
+_shim = _ty.SimpleNamespace(**{k: getattr(_rdt, k) for k in dir(_rdt) if not k.startswith("__")}); _shim.datetime, _shim.date = _FDT, _FD
+_dt_mods = [memory, ST, PA, CS, RC]
+_sv = dict(dt={m: m.dt for m in _dt_mods}, tk=TK.datetime, paths=(memory.MEM, memory.SESS, TK.FILE, CS.WATERMARK), snap=PR.snapshot,
+           cap=SC.capture_window, se=SE.snapshot, ask=CS._ask, remote=_OF.REMOTE, notify=S.notify)
+for _m in _dt_mods: _m.dt = _shim
+TK.datetime = _FDT
+memory.MEM, memory.SESS, TK.FILE, CS.WATERMARK = tmp / "sim_mem", tmp / "sim_sess", tmp / "sim_tasks.json", tmp / "sim_wm"
+CS._fail.update(n=0, until=None); _OF.REMOTE = ""
+_cons = []
+CS._ask = lambda client, day, entries: (_cons.append((_Clk.now, len(entries))), {"summary": "", "memories": [], "forget": []})[1]
+def _sim_snap(*_a):
+    h = _Clk.now.hour
+    at = 8 <= h < 13 or 16 <= h < 23
+    return {"active": at, "present": at, "idle": 5 if at else 3600, "app": "mpv" if at else "", "app_for": 600, "back_after": 0, "back_ago": 99999}
+PR.snapshot, SC.capture_window, SE.snapshot, S.notify = _sim_snap, (lambda *a, **k: (None, "")), (lambda: {}), (lambda t: None)
+TK.add("看一眼下载进度", "interval", minutes=5, now=_Clk.now)
+ST.add_want("给对方找一首新歌", kind="do", now=_Clk.now)
+_sb = B.Brain(client=Fake([resp([text("嗯，好的")], "end_turn") for _ in range(3000)]))
+_kinds = []
+_ask0 = _sb.ask
+_sb.ask = lambda text, kind="user", *a, **k: (_kinds.append((_Clk.now, kind, getattr(text, "together", False))), _ask0(text, kind, *a, **k))[1]
+_sm = S.Monika(brain=_sb); _sm.emit = lambda *a, **k: None
+_th2.Thread(target=_sm.worker, daemon=True).start()
+_futs = []
+_sub0 = _sm.submit
+_sm.submit = lambda *a, **k: (_f := _sub0(*a, **k), _futs.append(_f))[0]
+def _sim_until(end):
+    while _Clk.now < end:
+        if _Clk.now.hour == 9 and _Clk.now.minute == 0 and _Clk.now.second == 0:
+            ST.set_together("一部动画", now=_Clk.now)   # 9 点开始陪看（对方说的那句不在模拟里）
+        for job in (_sm.check_tasks, _sm.tidy_memory, _sm.reach_out):
+            job(_Clk.now)
+            while _futs:
+                _futs.pop().result(timeout=20)
+        _Clk.now += _rdt.timedelta(seconds=15)
+_t0s = _tS.time()
+_sim_until(_rdt.datetime(2026, 12, 22, 0, 0))
+_day = [k for k in _kinds if k[0] < _rdt.datetime(2026, 12, 22)]
+_n = lambda kind, tog=None: sum(1 for _, k, t in _day if k == kind and (tog is None or t == tog))
+_sess_rows = [r for f in memory.SESS.glob("*.jsonl") for r in memory._jsonl(f)]
+results.append(ok(not _cons and ST.load().get("last_user_at", "") == "" and not any(memory.from_person(r) for r in _sess_rows)
+                  and all(r.get("via") in memory.TURNS for r in _sess_rows),
+                  f"24 小时模拟：对方没说话，整理记忆 0 次（她自己的 {len(_day)} 轮都不算聊过），对话记录每行都标了来源"))
+results.append(ok(_n("task") == 24 * 12 - 1 and _n("proactive", False) <= PA.MAX_PER_DAY and 1 <= _n("proactive", True) <= PA.TOGETHER_MAX
+                  and _n("self") <= PA.SELF_MAX + PA.BROWSE_MAX
+                  and all(_rdt.datetime(2026, 12, 21, 9) <= t < _rdt.datetime(2026, 12, 21, 12, 1) for t, k, tog in _day if tog),
+                  f"24 小时模拟：各循环都在上限内（定时任务 {_n('task')}、主动开口 {_n('proactive', False)}、陪看 {_n('proactive', True)}、自己做事 {_n('self')}）"))
+_Clk.now = _rdt.datetime(2026, 12, 22, 20, 0)
+_sm.submit("我回来啦", "client").result(timeout=20)
+_sim_until(_rdt.datetime(2026, 12, 22, 21, 30))
+results.append(ok(len(_cons) == 1 and _cons[0][0] < _rdt.datetime(2026, 12, 22, 20, 5) and ST.load()["last_user_at"].startswith("2026-12-22 20:00"),
+                  "对方说了一句：停聊 2 分钟后整理一次，只整理有对方说话的那段（前一整天她自己的巡看跳过），之后定时任务照跑也不再整理"))
+for _m, _d in _sv["dt"].items(): _m.dt = _d
+TK.datetime = _sv["tk"]
+memory.MEM, memory.SESS, TK.FILE, CS.WATERMARK = _sv["paths"]
+PR.snapshot, SC.capture_window, SE.snapshot, CS._ask, _OF.REMOTE, S.notify = _sv["snap"], _sv["cap"], _sv["se"], _sv["ask"], _sv["remote"], _sv["notify"]
+CS._fail.update(n=0, until=None)
+print(f"（24 小时模拟用了 {_tS.time() - _t0s:.0f} 秒）")
 
 # ---- 体积护栏（CLAUDE.md「控制技术债」）：她运行时的代码（不含 dev/）一个文件不超过 1000 行、一个函数不超过 100 行。
 # 已经超的列在 _SIZE_OK 里，上限就是现在的长度：只许变短，拆小了就把这一项删掉
