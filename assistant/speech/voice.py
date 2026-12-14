@@ -182,12 +182,12 @@ def _keep_post(req: urllib.request.Request) -> tuple[int, bytes]:
 
 
 def warm(tts: bool = True, stt: bool = True) -> None:
-    """提前把豆包（朗读）和 Groq（识别）的连接建好，另起线程，不等。"""
+    """提前把朗读（先用的那家）和 Groq（识别）的连接建好，另起线程，不等。"""
     hosts = []
-    if tts and ENGINE in ("auto", "doubao") and os.environ.get("VOLC_TTS_API_KEY") and time.time() >= _off_until.get("doubao", 0):
-        hosts.append(urllib.parse.urlparse(DOUBAO_URL).netloc)
-    elif tts and ENGINE in ("auto", "minimax") and os.environ.get("MINIMAX_API_KEY") and time.time() >= _off_until.get("minimax", 0):
-        hosts.append(urllib.parse.urlparse(MINIMAX_URL).netloc)
+    for name, key, _ in CLOUD_TTS if tts else ():
+        if ENGINE in ("auto", name) and os.environ.get(key) and time.time() >= _off_until.get(name, 0):
+            hosts.append(urllib.parse.urlparse(MINIMAX_URL if name == "minimax" else DOUBAO_URL).netloc)
+            break
     if stt and os.environ.get("GROQ_API_KEY"):
         hosts.append(urllib.parse.urlparse(GROQ_URL).netloc)
 
@@ -380,7 +380,7 @@ def _synth_edge(text: str, path: str) -> None:
     asyncio.run(asyncio.wait_for(edge_tts.Communicate(text, VOICE).save(path), 20))
 
 
-CLOUD_TTS = (("doubao", "VOLC_TTS_API_KEY", "豆包"), ("minimax", "MINIMAX_API_KEY", "MiniMax"))  # 按这个顺序试
+CLOUD_TTS = (("minimax", "MINIMAX_API_KEY", "MiniMax"), ("doubao", "VOLC_TTS_API_KEY", "豆包"))  # 按这个顺序试（用户定的：MiniMax 优先）
 
 
 ENGINE_FILE = RUNTIME / "tts_engine"  # 形象窗口上切换的朗读引擎，重启后还用它（没有这个文件就照 .env 的 MONIKA_TTS）
@@ -420,7 +420,7 @@ def set_engine(name: str) -> str:
 
 def synth(text: str) -> str | None:
     """文字 → 临时 mp3 路径；失败返回 None（调用方负责删文件）。
-    有哪家的 key 就用哪家（先豆包，再 MiniMax），出错换下一家并把出错的停用 5 分钟，最后退回 edge-tts。"""
+    有哪家的 key 就用哪家（先 MiniMax，再豆包），出错换下一家并把出错的停用 5 分钟，最后退回 edge-tts。"""
     path = tempfile.mktemp(suffix=".mp3")
     over = bool(budget.blocked("user"))  # 今天的额度用完了：云端朗读也要钱，改用免费的 edge-tts
     for name, key, label in CLOUD_TTS:

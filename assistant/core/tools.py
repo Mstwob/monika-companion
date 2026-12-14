@@ -52,7 +52,9 @@ AVATAR_FORMS = ("portrait", "shy", "think", "stretch", "idle", "orb", "heart", "
 TOOLS = [
     {
         "name": "run_shell",
-        "description": "在用户电脑上执行 bash 命令并返回输出（30 秒超时）。可用来打开应用、调音量、查看文件等。",
+        "description": "在用户电脑上执行 bash 命令并返回输出（30 秒超时）。可用来调音量、查看文件、上网查东西等。"
+                       "命令在沙箱里跑：看不到密钥和登录信息、改不了 Monika 自己的代码、没有图形界面——开程序用 window 的 launch；"
+                       "xdg-open 网址、启动浏览器照常写，会转到沙箱外打开。",
         "input_schema": {
             "type": "object",
             "properties": {

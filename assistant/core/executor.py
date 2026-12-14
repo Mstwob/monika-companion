@@ -65,11 +65,15 @@ def run_shell(cmd: str, cancel=None, timeout: float = SHELL_TIMEOUT) -> str:
     import os
     import signal
     import tempfile
+    from core import sandbox
+    outside = shell_env()
+    argv, env, launch = sandbox.wrap(["bash", "-c", LAUNCH_PRELUDE + cmd], outside, LAUNCHERS)  # 放进沙箱：看不到密钥、改不了代码
+    refused: list[str] = []
     with tempfile.TemporaryFile() as f:
-        p = subprocess.Popen(["bash", "-c", LAUNCH_PRELUDE + cmd], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
-                             env=shell_env(), start_new_session=True)
+        p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, env=env, start_new_session=True)
         t0, note = time.time(), ""
         while p.poll() is None:
+            refused += sandbox.pump(launch, LAUNCHERS, outside)[1]  # 命令里要打开的网址、浏览器：随时在沙箱外打开
             if cancel is not None and cancel.is_set():
                 note = "用户打断了，命令已停止。"
             elif time.time() - t0 > timeout:
@@ -82,8 +86,11 @@ def run_shell(cmd: str, cancel=None, timeout: float = SHELL_TIMEOUT) -> str:
                 p.wait()
                 break
             time.sleep(0.02)
+        refused += sandbox.pump(launch, LAUNCHERS, outside, done=True)[1]
         f.seek(0)
         out = f.read(20000).decode("utf-8", "replace").strip()
+    if refused:
+        out += "\n（没替你打开：" + "；".join(refused) + "）"
     if note:
         return note + (f"\n已有的输出：\n{out[:2000]}" if out else "")
     return f"[exit {p.returncode}]\n{out[:4000]}"

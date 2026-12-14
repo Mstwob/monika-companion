@@ -22,7 +22,7 @@ do things on your computer — with a code-enforced safety layer for anything ir
 - **Prompt-cache-aware context layout**: the system prompt is split into a static block, a slowly-changing block and a
   per-turn block that is removed from history afterwards — first token in ~3 s with Haiku.
 - **Real-time voice**: push-to-talk hotkey, PipeWire recording + VAD, Groq Whisper STT, streaming sentence-by-sentence
-  TTS (Doubao → MiniMax → edge-tts fallback), optional echo cancellation.
+  TTS (MiniMax → Doubao → edge-tts fallback), optional echo cancellation.
 - **Computer use on Wayland/Hyprland**: shell, window management, screenshots with a window blocklist (password
   managers, banking, chat apps are blacked out), keyboard/mouse via ydotool/wtype, desktop apps through the
   accessibility tree (AT-SPI — works even while the screen is locked), and her own Chrome profile driven over CDP.
@@ -95,7 +95,9 @@ Prompts and comments are in Chinese; the companion speaks Chinese by default.
 ## Disclaimer
 
 This is a personal project. The assistant can run shell commands and control your mouse and keyboard — read
-`core/executor.py` (`RISKY_RE`, `SECRET_RE`) and `prompts/abilities.md` before trusting it with your machine.
+`core/executor.py` (`RISKY_RE`, `SECRET_RE`), `core/sandbox.py` and `prompts/abilities.md` before trusting it with your machine.
+Shell commands run inside a bubblewrap sandbox when `bwrap` is installed (secrets hidden, code read-only, no Wayland/D-Bus/Hyprland
+sockets); without `bwrap` they run directly and only the regex checks apply.
 It is not affiliated with Anthropic. MIT licensed.
 
 ---
@@ -123,7 +125,7 @@ Monika 是一个跑在你自己 Linux 桌面上的 AI 伴侣兼助理，大脑�
 
 **说话**
 - 按快捷键说话（默认不用唤醒词），PipeWire 录音 + 语音活动检测，Groq Whisper 识别。
-- 朗读按句子流式合成、长连接：豆包 → MiniMax → edge-tts（免费）依次兜底；句子没带语气时跟着她的心情念。
+- 朗读按句子流式合成、长连接：MiniMax → 豆包 → edge-tts（免费）依次兜底；句子没带语气时跟着她的心情念。
 - 可选回声消除，戴耳机时能直接开口打断她。
 
 **看屏幕、操作电脑（Wayland / Hyprland）**
@@ -195,5 +197,5 @@ cd assistant
 ```
 
 ### 提醒
-她能执行命令、操作键盘鼠标。危险操作由代码要求确认，但用之前请先看看 `core/executor.py` 里的风险判断（`RISKY_RE`、`SECRET_RE`）。
+她能执行命令、操作键盘鼠标。危险操作由代码要求确认，但用之前请先看看 `core/executor.py` 里的风险判断（`RISKY_RE`、`SECRET_RE`）和 `core/sandbox.py`。装了 `bwrap` 时她的命令在沙箱里跑（看不到密钥、改不了代码、没有在外面执行东西的通道）；没装就直接跑，只剩正则检查。
 个人项目，与 Anthropic 无关。MIT 许可。

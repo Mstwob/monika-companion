@@ -14,6 +14,8 @@ from speech import voice as V
 
 tmp = Path(tempfile.mkdtemp(prefix="monika-test-"))  # 不碰真实的 memory/ 和 sessions/
 V.ENGINE_FILE, V.ENGINE = tmp / "tts_engine", V.TTS_ENGINE  # 不受形象窗口上选的朗读引擎影响
+for _k in ("MINIMAX_API_KEY", "VOLC_TTS_API_KEY"):  # .env 里真的朗读 key 拿掉：测试里要用的自己设假的，绝不走到真接口
+    os.environ.pop(_k, None)
 B.MODEL_FILE, B.MODEL_KEY = tmp / "model", "default"  # 也不受形象窗口上选的模型影响
 memory.MEM, memory.SESS = tmp / "memory", tmp / "sessions"
 memory.BACKUPS = tmp / "memory_backups"  # 备份也写临时目录
@@ -1037,7 +1039,7 @@ results.append(ok(open(f2, "rb").read() == b"edge" and edge_calls == ["第二句
 del os.environ["MINIMAX_API_KEY"]; V._off_until.clear()
 f4 = V.synth("没 key")
 results.append(ok(len(sent) == 2 and edge_calls[-1] == "没 key", "没 key：直接用 edge-tts"))
-# 豆包：有它的 key 就先用它；回来的是几个连着的 JSON，音频拼起来；出错换 MiniMax
+# 两家都有：先 MiniMax，出错换豆包（豆包回来的是几个连着的 JSON，音频拼起来），再出错退回 edge
 class _Raw(_Resp): pass
 db_raw = {"v": b""}
 def fake_open2(req, timeout=0):
@@ -1049,16 +1051,20 @@ db_raw["v"] = (_js.dumps({"code": 0, "data": _b64.b64encode(b"ID3a").decode()}) 
 V.urllib.request.urlopen = fake_open2
 os.environ["VOLC_TTS_API_KEY"] = "db-test"; os.environ["MINIMAX_API_KEY"] = "mm-test"; V._off_until.clear(); V.tts_chars = 0; del sent[:]
 mm_reply["v"] = {"data": {"audio": b"ID3fake".hex()}, "extra_info": {"usage_characters": 6}, "base_resp": {"status_code": 0}}
+f8 = V.synth("两家都有")
+results.append(ok(open(f8, "rb").read() == b"ID3fake" and [u for u, _, _ in sent] == [V.MINIMAX_URL], "两家都有 key：先用 MiniMax（用户定的顺序）"))
+os.remove(f8); del sent[:]; V.tts_chars = 0
+mm_reply["v"] = {"base_resp": {"status_code": 1004, "status_msg": "auth failed"}}
 f5 = V.synth("回来啦")
-url, hdr, body = sent[0]
-results.append(ok(open(f5, "rb").read() == b"ID3abc" and len(sent) == 1 and url == V.DOUBAO_URL and hdr.get("X-api-key") == "db-test"
+url, hdr, body = sent[1]
+results.append(ok(open(f5, "rb").read() == b"ID3abc" and len(sent) == 2 and sent[0][0] == V.MINIMAX_URL and url == V.DOUBAO_URL and hdr.get("X-api-key") == "db-test"
                   and hdr.get("X-api-resource-id") == "seed-tts-2.0" and body["req_params"]["text"] == "回来啦"
                   and body["req_params"]["speaker"] == V.DOUBAO_VOICE and "xiaoyuan" in V.DOUBAO_VOICE and V.tts_chars == 4,
-                  "有豆包 key：先用豆包（甜美小源），几段音频拼成一个 mp3，记下计费字数"))
+                  "MiniMax 出错：换豆包（甜美小源），几段音频拼成一个 mp3，记下计费字数"))
 db_raw["v"] = _js.dumps({"code": 45000030, "message": "requested resource not granted"}).encode()
 f6 = V.synth("第二句"); f7 = V.synth("第三句")
-results.append(ok(open(f6, "rb").read() == b"ID3fake" and [u for u, _, _ in sent].count(V.DOUBAO_URL) == 2 and len(sent) == 4,
-                  "豆包出错：换 MiniMax，之后 5 分钟不再试豆包"))
+results.append(ok(open(f6, "rb").read() == b"edge" and [u for u, _, _ in sent].count(V.MINIMAX_URL) == 1 and [u for u, _, _ in sent].count(V.DOUBAO_URL) == 2,
+                  "豆包也出错：退回 edge-tts；出错的那家 5 分钟内不再试"))
 os.remove(f5); os.remove(f6); os.remove(f7)
 del os.environ["VOLC_TTS_API_KEY"], os.environ["MINIMAX_API_KEY"]; V._off_until.clear()
 if old_volc: os.environ["VOLC_TTS_API_KEY"] = old_volc
@@ -1076,8 +1082,9 @@ tts_calls, sent_bodies = [], []
 o_edge, o_db, o_open, o_volc, o_budget = V._synth_edge, V._synth_doubao, V.urllib.request.urlopen, os.environ.get("VOLC_TTS_API_KEY"), BG.DAILY_BUDGET
 V._synth_edge = lambda t, p: (tts_calls.append("edge"), open(p, "wb").write(b"x"))
 V._synth_doubao = lambda t, p: (tts_calls.append("doubao"), open(p, "wb").write(b"x"))
-os.environ["VOLC_TTS_API_KEY"] = "k"; V._off_until.clear()
+os.environ["VOLC_TTS_API_KEY"] = "k"; V._off_until.clear(); _mm_real = os.environ.pop("MINIMAX_API_KEY", None)  # 只留豆包，别碰到真的 MiniMax
 fa = V.synth("你好"); BG.DAILY_BUDGET = 0.0; fb = V.synth("你好"); BG.DAILY_BUDGET = o_budget
+if _mm_real: os.environ["MINIMAX_API_KEY"] = _mm_real
 results.append(ok(tts_calls == ["doubao", "edge"], "今天额度用完后朗读改用免费的 edge-tts"))
 V._synth_doubao = o_db
 class _R:
@@ -2628,6 +2635,37 @@ _sh9 = (ASSIST / "monika.sh").read_text()
 results.append(ok(_r9.stdout.strip() == "True" and "MONIKA_DATA" in _js9 and ".local/share/monika" in _js9 and "ROOT, \".runtime" not in _js9
                   and '"$RT/server.log"' in _sh9 and " .runtime/" not in _sh9,
                   "数据目录：所有数据都在 MONIKA_DATA（默认 ~/.local/share/monika）下，不在代码目录；形象窗口和启动脚本也去那里找 token、写日志"))
+
+# ---- 命令沙箱（core/sandbox.py）：密钥在命令里不存在、代码只读、打开网址转到沙箱外、会执行东西的不替她开
+from core import sandbox as SB
+if SB.ENABLED:
+    (tmp / "sbx_code").mkdir(); (tmp / "sbx_code" / "a.py").write_text("x"); (tmp / "sbx_code" / ".env").write_text("K=sk-real")
+    (tmp / "sbx_keys").mkdir(); (tmp / "sbx_keys" / "id").write_text("PRIVATE"); (tmp / "sbx_secret.txt").write_text("SECRET")
+    _sb_old = SB.HIDE, SB.READONLY, SB._open
+    SB.HIDE, SB.READONLY = [tmp / "sbx_code" / ".env", tmp / "sbx_keys", tmp / "sbx_secret.txt"], [tmp / "sbx_code"]
+    _o = EX.run_shell(f"cd {tmp}; cat sbx_code/.e*v sbx_keys/id sbx_secret.txt; python3 -c \"print(open('{tmp}/sbx_code/.env').read())\"; echo end")
+    results.append(ok("sk-real" not in _o and "PRIVATE" not in _o and "SECRET" not in _o and "end" in _o,
+                      "沙箱：密钥文件在命令里读不到（通配、python 一行读都一样）"))
+    _o = EX.run_shell(f"touch {tmp}/sbx_code/b.py; echo hi > {tmp}/sbx_code/a.py; cat {tmp}/sbx_code/a.py; touch {tmp}/sbx_ok && echo wrote")
+    results.append(ok("Read-only" in _o and not (tmp / "sbx_code" / "b.py").exists() and (tmp / "sbx_code" / "a.py").read_text() == "x"
+                      and "wrote" in _o, "沙箱：代码目录只读，别的地方照常能写"))
+    _o = EX.run_shell("hyprctl clients; echo \"[$WAYLAND_DISPLAY$DBUS_SESSION_BUS_ADDRESS$HYPRLAND_INSTANCE_SIGNATURE]\"; ls \"$XDG_RUNTIME_DIR\" | grep -v -E '^(pipewire-0|pipewire-0-manager|pulse)$' | wc -l")
+    results.append(ok("list_windows" in _o and "[]" in _o and _o.strip().endswith("0"),
+                      "沙箱：没有能在外面执行命令、按键盘的通道（Hyprland、D-Bus、Wayland），hyprctl 说明该用什么工具"))
+    _opened = []; SB._open = lambda a, e: _opened.append(a)
+    (tmp / "zz.desktop").write_text("[Desktop Entry]\nExec=sh\n")
+    _o = EX.run_shell(f"xdg-open https://example.com; nohup google-chrome-stable --new-window https://a.b >/dev/null 2>&1 & sleep 0.3; "
+                      f"google-chrome-stable --renderer-cmd-prefix=sh; xdg-open {tmp}/zz.desktop; gio launch {tmp}/zz.desktop; echo done")
+    results.append(ok(_opened == [["xdg-open", "https://example.com"], ["google-chrome-stable", "--new-window", "https://a.b"]]
+                      and "zz.desktop" in _o and "--renderer-cmd-prefix" in _o and "gio 只能用 open" in _o,
+                      "沙箱：打开网址、启动浏览器转到沙箱外开（nohup 也算）；会执行东西的（.desktop、浏览器启动参数、gio launch）不开并说明"))
+    SB.HIDE, SB.READONLY, SB._open = _sb_old
+_en = SB.ENABLED; SB.ENABLED = False
+results.append(ok(SB.wrap(["bash", "-c", "x"], {"A": "1"}, EX.LAUNCHERS) == (["bash", "-c", "x"], {"A": "1"}, None) and SB.pump(None, (), {}) == ([], []),
+                  "没装 bwrap（或 MONIKA_SANDBOX=0）：照旧直接跑"))
+SB.ENABLED = _en
+results.append(ok(SB.refuse(["xdg-open", "https://x.y/a.desktop"]) == "" and SB.refuse(["xdg-open", "/usr/bin/ls"]) != ""
+                  and SB.refuse(["gio", "open", "https://x"]) == "" and SB.refuse(["firefox", "-P"]) != "", "沙箱外只开网址和普通文件"))
 
 # ---- 自主行为日报（mind/report.py）：每轮结束记一条 turn，日报按起因配对，看出她自己做了什么、成没成
 from mind import report as RP
