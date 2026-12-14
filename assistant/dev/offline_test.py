@@ -826,6 +826,23 @@ TK.add("再提醒一次", "once", at="2026-12-12 09:00", now=_dt(2026, 12, 12, 8
 results.append(ok(m.check_tasks(_dt(2026, 12, 12, 9, 1)) == 0 and any(t == "budget" for t, _ in evs) and len(notes) == 2,
                   "任务预算用完：任务跳过并通知"))
 BG.TASK_BUDGET = old_tb
+# 手机上设的定时任务：记下 from=phone；到点那轮当手机那边的（回答发到手机，电脑上不念、不弹通知）。
+# 真实例子 2026-12-14：对方在手机上，到点的巡看任务在电脑上念出来了
+TK.FILE.unlink(missing_ok=True)
+EX.run_tool("schedule_task", {"what": "提醒带伞", "kind": "once", "at": "2030-01-01 10:00"}, lambda d: True, lambda *a, **k: None, channel="phone")
+EX.run_tool("schedule_task", {"what": "提醒喝水", "kind": "once", "at": "2030-01-01 10:00"}, lambda d: True, lambda *a, **k: None)
+results.append(ok([t.get("from") for t in TK._load()] == ["phone", None], "手机上设的任务记 from=phone，电脑上设的不记"))
+tb2 = B.Brain(client=Fake([resp([text("记得带伞")], "end_turn"), resp([text("该喝水啦")], "end_turn")]))
+m2 = S.Monika(brain=tb2)
+seen, n0 = [], len(notes)
+m2.emit = lambda t, **d: seen.append((t, d.get("text"), m2.origin))
+results.append(ok(m2.check_tasks(_dt(2030, 1, 1, 10, 1)) == 2, "两个任务都到点"))
+_th2.Thread(target=m2.worker, daemon=True).start()
+deadline = _t.time() + 5
+while len([s for s in seen if s[0] == "reply"]) < 2 and _t.time() < deadline: _t.sleep(0.05)
+replies = {x: o for t, x, o in seen if t == "reply"}
+results.append(ok(replies.get("记得带伞") == "phone" and replies.get("该喝水啦") == "task" and notes[n0:] == ["该喝水啦"],
+                  "到点：手机上设的那轮按手机处理（不弹桌面通知），电脑上设的照旧"))
 
 
 # ---- 9) 感知：在不在电脑前、在用什么（假 hyprctl）

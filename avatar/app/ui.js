@@ -44,7 +44,8 @@
   // 她回答里的〔动作〕（大模型按心情选的）→ 动作视频；还没有的视频找相近的代替，都没有就不动
   const MOOD_CLIPS = {
     smile: ["smile"], laugh: ["laugh", "smile"], shy: ["shy", "smile"], think: ["think"],
-    nod: ["nod"], listen: ["listen"], glance: ["glance"], wave: ["wave"], sad: ["sad", "glance"],
+    nod: ["nod"], listen: ["listen"], glance: ["glance", "watch"], wave: ["wave"], sad: ["sad", "glance"],
+    pout: ["sulk", "sad"], warm: ["warm", "smile"], gift: ["gift"], watch: ["watch", "glance"],
     write: ["write"], stretch: ["stretch"], yawn: ["yawn", "stretch"],
   };
   // 同一个动作多久内不重播：她每段话都可能写同一个标记，照播的话一个动作会反复出现

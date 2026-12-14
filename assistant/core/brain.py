@@ -841,7 +841,7 @@ class Brain:
                     out = "没做：你自己找事做的时候不碰对方的窗口、键盘鼠标和命令行，只能用浏览器、搜索、记忆、记录表和 my_wants。"
                 else:
                     info: dict = {}
-                    out = run_tool(c.name, c.input, self.confirm, self.emit, self.cancel, info)
+                    out = run_tool(c.name, c.input, self.confirm, self.emit, self.cancel, info, channel=channel)
                     self._turn_tools.append((c.name, bool(info.get("failed"))))
                     if not info.get("failed"):  # 说到做到只认成功的：设提醒失败了再说"到时候提醒你"，照样要核对出来
                         used_names.add(c.name)

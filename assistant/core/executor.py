@@ -175,10 +175,12 @@ def add_note(out, note: str):
     return str(out) + note
 
 
-def run_tool(name: str, args: dict, confirm: Callable[[str], bool], emit: Callable, cancel=None, info: dict | None = None):
+def run_tool(name: str, args: dict, confirm: Callable[[str], bool], emit: Callable, cancel=None, info: dict | None = None,
+             channel: str = ""):
     """执行一个工具，返回给 Claude 的结果（字符串，截图时是图文列表），并记操作日志。
-    info：调用方给一个字典，这里填上 failed（这一步没成），用来当场提醒她别原样重试、别说成做好了。"""
-    extra: dict = {}
+    info：调用方给一个字典，这里填上 failed（这一步没成），用来当场提醒她别原样重试、别说成做好了。
+    channel="phone"：这一轮是对方在手机上发的（设定时任务时记下来，到点回手机）。"""
+    extra: dict = {"channel": channel} if channel else {}
     if name == "run_shell":
         extra["risky"] = is_risky(args)
     try:
@@ -295,7 +297,8 @@ def _t_scroll(args, confirm, emit, extra, cancel=None, name="scroll"):
 def _t_schedule_task(args, confirm, emit, extra, cancel=None, name="schedule_task"):
     emit("tool", name=name, detail=f"{args.get('kind')} {args.get('at') or args.get('time') or args.get('minutes') or ''}：{args.get('what', '')}")
     out = tasks.add(args.get("what", ""), args.get("kind", ""), args.get("at", ""), args.get("time", ""),
-                    args.get("days"), args.get("minutes", 0) or 0, in_minutes=args.get("in_minutes") or 0)
+                    args.get("days"), args.get("minutes", 0) or 0, in_minutes=args.get("in_minutes") or 0,
+                    channel=extra.get("channel", ""))
     return out if out.startswith("已设好") else "没做成：" + out  # 参数不对的报错也要算没成（说到做到、别说成设好了）
 
 

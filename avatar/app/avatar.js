@@ -511,6 +511,7 @@
     { k: "idle",    w: 6, cd: 4, act: true },   // 视频：理理头发、看看四周这类没主题的小动作
     // 小动作（2–4 秒、不起眼）：两段大动作之间多穿插这些，人才像活的
     { k: "glance",   w: 3,  cd: 50,  act: true },   // 往旁边瞟一眼再看回来
+    { k: "watch",    w: 1,  cd: 240, act: true },   // 侧过头看看你的屏幕
     { k: "smile",    w: 2.5, cd: 60, act: true },   // 抿嘴笑一下
     { k: "hair",     w: 2,  cd: 90,  act: true },   // 把头发拨到耳后
     { k: "sway",     w: 2,  cd: 70,  act: true },   // 身体轻轻晃一下

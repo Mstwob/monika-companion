@@ -89,8 +89,9 @@ def describe(t: dict) -> str:
 
 
 def add(what: str, kind: str, at: str = "", time_: str = "", days=None, minutes: int = 0, now: datetime | None = None,
-        in_minutes: float = 0) -> str:
-    """in_minutes：kind=once 时"多少分钟后"，由这里按现在的时间算（模型自己算时刻会算错，实测把 03:47 的"一分钟后"算成 03:46）。"""
+        in_minutes: float = 0, channel: str = "") -> str:
+    """in_minutes：kind=once 时"多少分钟后"，由这里按现在的时间算（模型自己算时刻会算错，实测把 03:47 的"一分钟后"算成 03:46）。
+    channel="phone"：对方在手机上让设的，到点只回手机（记在任务的 from 上）。"""
     now = now or datetime.now()
     what = (what or "").strip()
     if not what:
@@ -98,6 +99,8 @@ def add(what: str, kind: str, at: str = "", time_: str = "", days=None, minutes:
     if kind not in KINDS:
         return f"kind 只能是 {'/'.join(KINDS)}。"
     t = {"id": uuid.uuid4().hex[:6], "what": what[:500], "kind": kind, "created": now.strftime(FMT)}
+    if channel == "phone":
+        t["from"] = "phone"
     try:
         if kind == "once" and in_minutes and float(in_minutes) > 0:
             when = (now + timedelta(minutes=float(in_minutes), seconds=30)).replace(second=0, microsecond=0)  # 四舍五入到分钟

@@ -105,10 +105,12 @@ def load_token(path=None) -> str:
 
 
 class Said(str):
-    """排进队列的一句话，可以带图片（.images）、标明是手机语音（.voice）、是陪看时瞄的一眼（.together）。"""
+    """排进队列的一句话，可以带图片（.images）、标明是手机语音（.voice）、是陪看时瞄的一眼（.together）、
+    是手机上设的定时任务（.phone：到点只回手机，电脑上不出声）。"""
     images: list | None = None
     voice: bool = False
     together: bool = False
+    phone: bool = False
 
 
 # 手机那轮不往电脑窗口推的事件：只有确认（确认发到手机上点，不在电脑上弹）。
@@ -319,16 +321,17 @@ class Monika:
             self.t_heard = 0.0
 
     # ------------------------------------------------------------ 一轮对话（工作线程里串行跑）
-    def submit(self, text: str, origin: str, images: list | None = None, voice: bool = False, together: bool = False) -> Future:
+    def submit(self, text: str, origin: str, images: list | None = None, voice: bool = False, together: bool = False,
+               phone: bool = False) -> Future:
         """images：对方发来的图片（jpeg 字节），挂在这句话上一起交给她（队列里还是一个字符串，别处不用改）。
         voice：对方在手机上发的是语音消息，回答也念成语音发回去（reply 事件带 voice=True）。"""
         fut: Future = Future()
         if origin not in ("task", "proactive", "self") and self.busy and self.origin == "self":
             self.brain.interrupt()  # 对方回来说话了：她自己在做的事先放下（想做的事还记着，下次接着做）
-        if images or voice or together:
+        if images or voice or together or phone:
             text = Said(text)
             text.images = list(images) if images else None
-            text.voice, text.together = voice, together
+            text.voice, text.together, text.phone = voice, together, phone
         self.turns.put((text, origin, fut))
         return fut
 
@@ -342,7 +345,8 @@ class Monika:
     def worker(self) -> None:
         while True:
             text, origin, fut = self.turns.get()
-            self.busy, self.origin = True, origin
+            to_phone = origin == "task" and getattr(text, "phone", False)  # 手机上设的任务：这一轮当手机那边的（不念、不弹通知，回答发到手机）
+            self.busy, self.origin = True, "phone" if to_phone else origin
             voice_reply = origin == "phone" and getattr(text, "voice", False)  # 手机上发的语音消息：回答念成语音发回去
             self.splitter = voice.Splitter()
             self.t_ask, self.marks = time.time(), set()
@@ -376,7 +380,7 @@ class Monika:
                 self.emit("user", text=(f"（图片×{len(text.images)}）" if getattr(text, "images", None) else "") + text, origin=origin)
                 heard = origin == "voice" or getattr(text, "voice", False)  # 说出来的话（电脑上的语音、手机上的语音消息）：识别可能有错
                 reply = self.brain.ask(text, kind="task" if origin == "task" else "user", images=getattr(text, "images", None),
-                                       channel="phone" if origin == "phone" else "", voice_reply=voice_reply,
+                                       channel="phone" if self.origin == "phone" else "", voice_reply=voice_reply,
                                        **({"via": "voice"} if heard else {}))
                 self.work_state = ""  # 想完、做完了：后面只剩把话念完
                 failed = bool(getattr(self.brain, "last_error", ""))
@@ -386,7 +390,7 @@ class Monika:
                 if origin == "task" and failed:
                     # 调 Claude 出错了：提醒本身不能丢（once 任务已经从 tasks.json 里拿掉了），把原话发成通知
                     notify("提醒：" + text.split("】", 1)[-1].split("\n")[0])
-                elif origin == "task" and reply:
+                elif origin == "task" and reply and not to_phone:
                     notify(reply)  # 对方可能没看着终端
                 if speaking:
                     if failed:
@@ -422,7 +426,7 @@ class Monika:
                 tasks.done(t["id"])  # 已经用通知告诉对方了
                 continue
             # 这轮结束（说出口了，或者出错时把原话发成了通知）才把一次性任务从文件里删掉
-            self.submit(tasks.prompt(t, late), "task").add_done_callback(lambda _f, i=t["id"]: tasks.done(i))
+            self.submit(tasks.prompt(t, late), "task", phone=t.get("from") == "phone").add_done_callback(lambda _f, i=t["id"]: tasks.done(i))
             n += 1
         return n
 
