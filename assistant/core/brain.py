@@ -618,6 +618,39 @@ class Brain:
         return said
 
     def ask(self, text: str, kind: str = "user", images: list | None = None, via: str = "", channel: str = "", voice_reply: bool = False) -> str:
+        """对方说一句（或定时任务、她自己想开口、自己找事做），她回一句。做法在 _ask；这里只在一轮结束时记一条 turn：
+        什么轮、说了什么、用了哪些工具、哪些没成、出没出错、花了多少——自主行为日报（mind/report.py）就看这个。"""
+        t0, usd0, self._turn_tools = time.time(), budget.today()["total"], []
+        final = self._ask(text, kind, images, via, channel, voice_reply)
+        audit("turn", turn=kind, via=via or channel, text=str(text)[:160], reply=(final or "")[:240],
+              tools=[[n, f] for n, f in self._turn_tools], error=self.last_error[:120], interrupted=self.cancel.is_set(),
+              sec=round(time.time() - t0, 1), usd=round(budget.today()["total"] - usd0, 5))
+        return final
+
+    def _trim_history(self) -> None:
+        """一轮结束后：历史太长就按整轮裁（从 ask 里拆出来）。"""
+        # 按整轮裁历史（一轮 = 从用户的一句话开始）：太长就丢最早的几轮，最近一轮无论多长都留着。
+        # 不能直接留最后 20 条：一轮操作电脑就可能超过 20 条，那样整轮都没了，她会忘掉刚做过的事。
+        starts = [i for i, m in enumerate(self.messages) if _turn_start(m)]
+        tail = self._tail_tokens()
+        n = len(self.messages)
+        if starts and self._side:  # 定时任务那段：不压缩，只留最近的几轮
+            del self.messages[:next((i for i in starts if tail[i] <= TASK_TOKENS and n - i <= HISTORY_MAX), starts[-1])]
+        elif starts and COMPACT:
+            # 超了才裁（条数、估算的 token、上次调用实际的输入三样看），一次裁到 COMPACT_KEEP 条 / COMPACT_TOKENS 以内，裁掉的并进摘要
+            if n > HISTORY_MAX or tail[0] > HISTORY_TOKENS or self.last_ctx > CTX_LIMIT:
+                cut = next((i for i in starts if n - i <= COMPACT_KEEP and tail[i] <= COMPACT_TOKENS), starts[-1])
+                if cut:
+                    dropped = self._plain(self.messages[:cut], limit=40000)
+                    del self.messages[:cut]
+                    self.last_ctx = 0
+                    self.context_since = time.strftime("%Y-%m-%dT%H:%M:%S")  # 裁掉的那些原话以后让自动回想去想
+                    self._compact_thread = threading.Thread(target=self._compact, args=(dropped, self._gen), daemon=True, name="compact")
+                    self._compact_thread.start()  # 不让这一轮的回答等它；下一轮开始时摘要多半已经好了
+        elif starts:
+            del self.messages[:next((i for i in starts if n - i <= HISTORY_MAX and tail[i] <= HISTORY_TOKENS), starts[-1])]
+
+    def _ask(self, text: str, kind: str = "user", images: list | None = None, via: str = "", channel: str = "", voice_reply: bool = False) -> str:
         """kind="task" 是定时任务触发的轮次，"proactive" 是她自己想开口：这两种的花费计入任务预算。
         images：对方发来的图片（jpeg 字节，Telegram 来的），和这句话放在同一条消息里给她看。
         proactive 轮里她要是回「（不打扰）」，这轮就当没发生过，返回空串。
@@ -626,7 +659,7 @@ class Brain:
             # 自己找事做（kind="self"）也在单独那段历史里跑；做了什么记在 state 的"做过的事"里，不放回和对方的对话
             main, self.messages, self._side = self.messages, self.task_messages, True
             try:
-                final = self.ask(text, kind, images, via)
+                final = self._ask(text, kind, images, via)
             finally:
                 self.task_messages, self.messages, self._side = self.messages, main, False
             if kind == "task" and final and not self.last_error and (not self.messages or self.messages[-1]["role"] == "assistant"):
@@ -783,6 +816,7 @@ class Brain:
             for b in resp.content:  # 联网搜索是服务端工具，不经过 run_tool，单独报事件
                 if b.type == "server_tool_use":
                     used_names.add(b.name)
+                    self._turn_tools.append((b.name, False))
                     self.emit("tool", name=b.name, detail=str((b.input or {}).get("query", "")))
             if resp.stop_reason == "pause_turn":
                 continue
@@ -806,6 +840,7 @@ class Brain:
                 else:
                     info: dict = {}
                     out = run_tool(c.name, c.input, self.confirm, self.emit, self.cancel, info)
+                    self._turn_tools.append((c.name, bool(info.get("failed"))))
                     if not info.get("failed"):  # 说到做到只认成功的：设提醒失败了再说"到时候提醒你"，照样要核对出来
                         used_names.add(c.name)
                     try:
@@ -843,26 +878,7 @@ class Brain:
             return ""
         if start < len(self.messages):  # 这一轮的背景用完就拿掉：历史里只留原话（下一轮的缓存标记打在这之前，不影响命中）
             self.messages[start] = strip_context(self.messages[start])
-        # 按整轮裁历史（一轮 = 从用户的一句话开始）：太长就丢最早的几轮，最近一轮无论多长都留着。
-        # 不能直接留最后 20 条：一轮操作电脑就可能超过 20 条，那样整轮都没了，她会忘掉刚做过的事。
-        starts = [i for i, m in enumerate(self.messages) if _turn_start(m)]
-        tail = self._tail_tokens()
-        n = len(self.messages)
-        if starts and self._side:  # 定时任务那段：不压缩，只留最近的几轮
-            del self.messages[:next((i for i in starts if tail[i] <= TASK_TOKENS and n - i <= HISTORY_MAX), starts[-1])]
-        elif starts and COMPACT:
-            # 超了才裁（条数、估算的 token、上次调用实际的输入三样看），一次裁到 COMPACT_KEEP 条 / COMPACT_TOKENS 以内，裁掉的并进摘要
-            if n > HISTORY_MAX or tail[0] > HISTORY_TOKENS or self.last_ctx > CTX_LIMIT:
-                cut = next((i for i in starts if n - i <= COMPACT_KEEP and tail[i] <= COMPACT_TOKENS), starts[-1])
-                if cut:
-                    dropped = self._plain(self.messages[:cut], limit=40000)
-                    del self.messages[:cut]
-                    self.last_ctx = 0
-                    self.context_since = time.strftime("%Y-%m-%dT%H:%M:%S")  # 裁掉的那些原话以后让自动回想去想
-                    self._compact_thread = threading.Thread(target=self._compact, args=(dropped, self._gen), daemon=True, name="compact")
-                    self._compact_thread.start()  # 不让这一轮的回答等它；下一轮开始时摘要多半已经好了
-        elif starts:
-            del self.messages[:next((i for i in starts if n - i <= HISTORY_MAX and tail[i] <= HISTORY_TOKENS), starts[-1])]
+        self._trim_history()
         d = budget.today()
         self.emit("usage", input=self.cost_in, output=self.cost_out, today=round(d["total"], 4),
                   today_task=round(d["task"], 4), today_tts=round(d.get("tts", 0.0), 4), limit=budget.DAILY_BUDGET)

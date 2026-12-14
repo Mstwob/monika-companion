@@ -72,6 +72,7 @@ must never screenshot in `assistant/screen_blocklist.txt`.
 cd assistant
 .venv/bin/python dev/offline_test.py   # offline: fake Claude client, fake hyprctl/ydotool/wtype, temp dirs
 .venv/bin/python dev/eval.py           # 34 behaviour evals against the real API with a fake computer (~$0.1)
+./monika.sh report                     # what she did on her own today, and whether it worked (reads logs only)
 ```
 
 ## Layout
@@ -190,6 +191,7 @@ cp .env.example .env          # 至少填 ANTHROPIC_API_KEY；要说话再填 GR
 cd assistant
 .venv/bin/python dev/offline_test.py   # 离线测试：假的 Claude、假的 hyprctl/ydotool/wtype，全部写临时目录，不花钱
 .venv/bin/python dev/eval.py           # 评测：34 个任务，调真实接口 + 假电脑，一遍约 0.1 美元
+./monika.sh report                     # 自主行为日报：她今天自己做了什么、成没成（只读日志）
 ```
 
 ### 提醒

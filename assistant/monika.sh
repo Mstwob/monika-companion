@@ -5,6 +5,7 @@
 #   ./monika.sh stop      全部关掉：服务（连带麦克风、回声消除）和形象窗口
 #   ./monika.sh restart   重启服务（改了代码后用），再打开聊天
 #   ./monika.sh avatar    服务没跑就先起，然后打开粒子形象窗口（右下角，置顶；可以在里面打字聊天）
+#   ./monika.sh report [日期|--days 14]   自主行为日报：她自己做了什么、成没成（只读日志）
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 PY=.venv/bin/python
 PORT="${MONIKA_PORT:-8765}"
@@ -44,6 +45,7 @@ stop_avatar() {
 MODE=chat
 case "$1" in
     stop) stop_server; stop_avatar; exit 0 ;;
+    report) shift; exec "$PY" -m mind.report "$@" ;;
     restart) stop_server; shift ;;
     avatar) MODE=avatar; shift ;;
 esac

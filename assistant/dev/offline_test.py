@@ -2608,11 +2608,43 @@ results.append(ok(_r9.stdout.strip() == "True" and "MONIKA_DATA" in _js9 and ".l
                   and '"$RT/server.log"' in _sh9 and " .runtime/" not in _sh9,
                   "数据目录：所有数据都在 MONIKA_DATA（默认 ~/.local/share/monika）下，不在代码目录；形象窗口和启动脚本也去那里找 token、写日志"))
 
+# ---- 自主行为日报（mind/report.py）：每轮结束记一条 turn，日报按起因配对，看出她自己做了什么、成没成
+from mind import report as RP
+_tl = [_json.loads(l) for l in (EX.LOG_DIR / f"{__import__('time').strftime('%Y-%m-%d')}.jsonl").read_text().splitlines()]
+_tt = [r for r in _tl if r.get("kind") == "turn"]
+results.append(ok(_tt and all({"turn", "reply", "tools", "error", "usd", "sec"} <= set(r) for r in _tt)
+                  and any(r["turn"] == "user" and ["job", False] in r["tools"] for r in _tt), "每轮结束记一条 turn：什么轮、回答、用了哪些工具、成没成、花费"))
+_rd = tmp / "rlogs"; _rd.mkdir()
+_R = lambda **k: _json.dumps({"ts": "2026-12-20T" + k.pop("hm") + ":00", **k}, ensure_ascii=False)
+(_rd / "2026-12-20.jsonl").write_text("\n".join([
+    _R(hm="09:00", kind="proactive", rule="morning", why="早上了"),
+    _R(hm="09:00", kind="turn", turn="proactive", reply="", tools=[], error="", interrupted=False, sec=2, usd=0.001),
+    _R(hm="10:00", kind="turn", turn="user", reply="好", tools=[], error="", interrupted=False, sec=1, usd=0.002),
+    _R(hm="11:00", kind="self_start", want="给阿杰找首新歌"),
+    _R(hm="11:01", kind="saydo", found=["remember"]),
+    _R(hm="11:02", kind="turn", turn="self", reply="发了一首", tools=[["browser", False], ["browser", True], ["send_to_phone", False]],
+       error="", interrupted=False, sec=40, usd=0.02),
+    *[_R(hm=f"1{i}:00", kind="task", id="abc123", what="看一眼下载进度", late=0) for i in range(2, 5)],
+    *[_R(hm=f"1{i}:01", kind="turn", turn="task", reply=f"第{i}次", tools=[["run_shell", i == 3]], error="", interrupted=False, sec=3, usd=0.003)
+      for i in range(2, 5)],
+    _R(hm="20:00", kind="proactive", rule="miss", why="想你"),  # 服务在这一轮中途停了：只有起因
+    "不是 json 的一行"]) + "\n")
+_day = RP.day("2026-12-20", _rd)
+results.append(ok("主动开口 2 次（说了 0）" in _day and "🤐 决定不打扰" in _day and "[miss] 想你 （没有结果记录）" in _day,
+                  "日报：主动开口配上结果；决定不打扰、没有结果的都看得出"))
+results.append(ok("想做：给阿杰找首新歌" in _day and "browser×2（没成 1）" in _day and "⚠️" in _day and "发到手机 1 条" in _day
+                  and "说了没做、补了一次机会（remember）" in _day, "日报：自己做事写明用了什么、哪步没成、发了手机、说到做到补救"))
+results.append(ok("12:00–14:00 #abc123" in _day and "共 3 次，出错或有一步没成 1 次" in _day and "「第4次」" in _day and "第2次" not in _day,
+                  "日报：同一个定时任务合并成一行（次数、没成几次、最后一次的结果）"))
+results.append(ok("和对方聊了 1 轮" in _day and "要留意" in _day and RP.day("2026-12-19", _rd).count("0 次") >= 3, "日报：聊天轮次单算；没日志的一天也能出"))
+_sum = RP.summary(3, _rd, __import__("datetime").date(2026, 12, 21))
+results.append(ok("| 2026-12-20 | 2 | 1 | 0 | 3 | 1 | 2 |" in _sum and "2026-12-19" not in _sum, "最近几天汇总：每天各种自主行为几次、出错几次"))
+
 # ---- 体积护栏（CLAUDE.md「控制技术债」）：她运行时的代码（不含 dev/）一个文件不超过 1000 行、一个函数不超过 100 行。
 # 已经超的列在 _SIZE_OK 里，上限就是现在的长度：只许变短，拆小了就把这一项删掉
 import ast as _ast9
 FILE_MAX, FUNC_MAX = 1000, 100
-_SIZE_OK = {"core/brain.py:Brain.ask": 252, "server.py:Monika._voice_session": 165, "cli.py:main": 116, "skills/table.py:_do": 107}
+_SIZE_OK = {"core/brain.py:Brain._ask": 235, "server.py:Monika._voice_session": 165, "cli.py:main": 116, "skills/table.py:_do": 107}
 _too_big = []
 for _p9 in sorted(p for p in ASSIST.rglob("*.py") if not {".venv", "dev", "__pycache__"} & set(p.relative_to(ASSIST).parts)):
     _src9 = _p9.read_text(encoding="utf-8")
