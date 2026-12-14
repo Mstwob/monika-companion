@@ -23,7 +23,7 @@ import threading
 from collections import Counter
 from pathlib import Path
 
-import memory
+from mind import memory
 
 DB = memory.RUNTIME / "recall.db"   # 向量缓存（按文字的哈希存），删了会重算
 EMBED_REPO = "Xenova/bge-small-zh-v1.5"

@@ -22,7 +22,7 @@ import threading
 import time
 from pathlib import Path
 
-import screen
+from perception import screen
 
 PROFILE = Path(os.environ.get("MONIKA_BROWSER_PROFILE") or Path.home() / ".local/share/monika/chrome")
 CHROMES = ("google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "brave", "microsoft-edge-stable")

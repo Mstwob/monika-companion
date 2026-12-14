@@ -617,5 +617,5 @@ def _score(q: set[str], text: str) -> float:
 
 
 def search(query: str, limit: int = 8, since: str | None = None, until: str | None = None) -> str:
-    import recall
+    from mind import recall
     return recall.search(query, limit, since, until)

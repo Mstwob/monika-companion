@@ -76,11 +76,17 @@ cd assistant
 
 ## Layout
 
-- `assistant/` — service (`server.py`, WebSocket on 127.0.0.1 with a token; protocol documented at the top),
-  brain/tool loop (`brain.py`, `tools.py`, `prompts/abilities.md`), tool execution and risk checks (`executor.py`), memory (`memory.py`, `recall.py`,
-  `consolidate.py`), voice (`voice.py`), computer use (`screen.py`, `computer.py`, `ui.py`, `browser.py`),
-  autonomy (`state.py`, `proactive.py`, `saydo.py`, `presence.py`, `senses.py`), tools (`ledger.py`, `table.py`,
-  `script.py`, `tasks.py`, `job.py`), phone (`tg.py`), backup (`offsite.py`).
+- `assistant/` — entry points and config at the top (`server.py` — WebSocket on 127.0.0.1 with a token, protocol documented
+  at the top; `cli.py`; `config.py`; `pyproject.toml`), everything else grouped into packages:
+  - `core/` — brain/tool loop (`brain.py`), tool definitions (`tools.py`), tool execution and risk checks (`executor.py`),
+    say-do consistency check (`saydo.py`), long-task progress (`job.py`), spend tracking (`budget.py`)
+  - `mind/` — memory (`memory.py`, `recall.py`, `consolidate.py`), her own state and mood (`state.py`), proactive behaviour
+    (`proactive.py`), encrypted off-site backup (`offsite.py`)
+  - `perception/` — presence, ambient senses, screenshots with a window blocklist
+  - `hands/` — keyboard/mouse/windows (`computer.py`), accessibility tree (`ui.py`), her own Chrome (`browser.py`)
+  - `speech/` — TTS, microphone, STT; `channels/` — Telegram; `skills/` — scheduled tasks, ledger, tables, saved scripts
+  - `dev/` — offline tests, evals, mic/STT tools
+  - `prompts/abilities.md` and `persona.md` — how she works and who she is
 - `avatar/app/` — Electron avatar window.
 
 Prompts and comments are in Chinese; the companion speaks Chinese by default.
@@ -88,7 +94,7 @@ Prompts and comments are in Chinese; the companion speaks Chinese by default.
 ## Disclaimer
 
 This is a personal project. The assistant can run shell commands and control your mouse and keyboard — read
-`executor.py` (`RISKY_RE`, `SECRET_RE`) and `prompts/abilities.md` before trusting it with your machine.
+`core/executor.py` (`RISKY_RE`, `SECRET_RE`) and `prompts/abilities.md` before trusting it with your machine.
 It is not affiliated with Anthropic. MIT licensed.
 
 ---
@@ -187,5 +193,5 @@ cd assistant
 ```
 
 ### 提醒
-她能执行命令、操作键盘鼠标。危险操作由代码要求确认，但用之前请先看看 `executor.py` 里的风险判断（`RISKY_RE`、`SECRET_RE`）。
+她能执行命令、操作键盘鼠标。危险操作由代码要求确认，但用之前请先看看 `core/executor.py` 里的风险判断（`RISKY_RE`、`SECRET_RE`）。
 个人项目，与 Anthropic 无关。MIT 许可。

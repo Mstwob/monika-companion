@@ -1,0 +1,32 @@
+# Monika 后台服务的项目说明：依赖、包结构。
+# 平时就在这个目录里用 venv 原地跑（.venv/bin/python server.py），不用安装；
+# requirements.txt 是实际在跑、测试通过的那套精确版本，装环境用它：.venv/bin/python -m pip install -r requirements.txt
+# 这里写的是最低版本，给想二次开发的人看依赖关系（pip install -e . 也能装，但包名很通用，只建议装进单独的 venv）。
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "monika-companion"
+version = "0.1.0"
+description = "跑在 Linux 桌面上的 AI 伴侣兼助理：长期记忆、实时语音、读屏、操作电脑、主动开口"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.16",   # 调 Claude
+    "aiohttp>=3.14",     # 后台服务的 WebSocket、cli 客户端
+    "numpy>=2.5",        # 麦克风音量、语音检测
+    "edge-tts>=7.4",     # 免费的朗读
+]
+
+[project.optional-dependencies]
+wake = ["faster-whisper>=1.2"]                     # 喊名字唤醒（MONIKA_WAKE=1 才用）
+vectors = ["onnxruntime>=1.32", "tokenizers>=0.23"]  # 回想时的向量检索（没装就只按关键词）
+
+[tool.setuptools]
+# 入口和配置在最上层；其余按用途分包（每个包的 __init__.py 第一行写着它管什么）
+py-modules = ["server", "cli", "config"]
+packages = ["core", "mind", "perception", "hands", "speech", "channels", "skills"]
+
+[tool.setuptools.package-data]
+speech = ["echo-cancel.conf"]

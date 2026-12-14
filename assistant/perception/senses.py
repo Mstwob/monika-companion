@@ -12,7 +12,7 @@ import subprocess
 import time
 from pathlib import Path
 
-import screen
+from perception import screen
 
 MEDIA_EVERY = 60   # 放什么、耳机、电量这些一分钟看一次
 _cache: dict = {"t": 0.0, "v": {}}

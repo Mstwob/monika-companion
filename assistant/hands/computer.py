@@ -11,7 +11,7 @@ import re
 import subprocess
 import time
 
-import screen
+from perception import screen
 
 SHOT_MAX_AGE = 120
 BUTTONS = {"left": "0xC0", "right": "0xC1", "middle": "0xC2"}

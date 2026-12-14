@@ -18,9 +18,9 @@ import threading
 import time
 from pathlib import Path
 
-import browser
-import computer
-import screen
+from hands import browser
+from hands import computer
+from perception import screen
 
 HELPER = Path(__file__).with_name("ui_helper.py")
 PYTHON = os.environ.get("MONIKA_UI_PYTHON", "/usr/bin/python3")
@@ -192,7 +192,7 @@ def tool(args: dict, confirm=None, cancel=None, extra: dict | None = None) -> st
         return "没做成：这是密码框。请对方自己在那个窗口里输入，输好了告诉你再继续。"
     if not info.get("entry"):
         return f"没做成：编号 {args.get('id')} 不是输入框（是「{label[:30]}」）。"
-    risky = (bool(args.get("risky")) and not computer.is_claude(w)) or (computer.is_terminal(w) and bool(__import__("executor").RISKY_RE.search(text)))
+    risky = (bool(args.get("risky")) and not computer.is_claude(w)) or (computer.is_terminal(w) and bool(__import__("importlib").import_module("core.executor").RISKY_RE.search(text)))
     if risky:
         extra["risky"] = True
         extra["confirmed"] = bool(confirm and confirm(f"往 {w.get('class')} 的「{label[:40]}」里输入：{text[:120]}" + ("，并按回车" if enter else "")))

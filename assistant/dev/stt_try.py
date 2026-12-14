@@ -26,7 +26,7 @@ import numpy as np
 ASSIST = Path(__file__).resolve().parent.parent  # assistant/（开发脚本放在 assistant/dev/ 里）
 sys.path.insert(0, str(ASSIST))
 
-import voice
+from speech import voice
 
 OUT = voice.RUNTIME / "stt_samples"
 SENTENCES = [

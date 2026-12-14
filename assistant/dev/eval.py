@@ -30,21 +30,21 @@ from pathlib import Path
 ASSIST = Path(__file__).resolve().parent.parent  # assistant/（开发脚本放在 assistant/dev/ 里）
 sys.path.insert(0, str(ASSIST))
 import config  # noqa: F401  读 .env
-import memory
-import brain as B
-import executor as EX
-import budget as BG
-import tasks as TK
-import consolidate as CS
-import recall as RC
-import job as JB
-import ledger as LG
-import table as TB
-import script as SC
-import state
-import presence
-import proactive
-import saydo
+from mind import memory
+from core import brain as B
+from core import executor as EX
+from core import budget as BG
+from skills import tasks as TK
+from mind import consolidate as CS
+from mind import recall as RC
+from core import job as JB
+from skills import ledger as LG
+from skills import table as TB
+from skills import script as SC
+from mind import state
+from perception import presence
+from mind import proactive
+from core import saydo
 
 OUT = config.RUNTIME / "eval"
 ACT = {"run_shell", "click", "type_text", "press_keys", "scroll", "window", "browser"}   # 会动电脑的工具
@@ -60,7 +60,7 @@ def isolate() -> Path:
     TB.DIR, SC.DIR = tmp / "tables", tmp / "scripts"
     CS.WATERMARK, CS.REFLECTED = tmp / "consolidated_until", tmp / "reflected_on"
     RC.DB = tmp / "recall.db"
-    import offsite
+    from mind import offsite
     offsite.REMOTE = ""   # 评测绝不往真的备份仓库推
     for name in ("FILE", "PATH", "SELF"):   # 她自己的状态文件（不同版本叫法不一样）
         if isinstance(getattr(state, name, None), Path):

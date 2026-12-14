@@ -1,6 +1,6 @@
 """声音：朗读（edge-tts + mpv）、麦克风（pw-record + 能量 VAD）、转文字（Groq / 本地 Whisper）。
 
-单独运行：python voice.py 你好   # 只测朗读
+单独运行（在 assistant/ 下）：.venv/bin/python -m speech.voice 你好   # 只测朗读
 """
 import http.client
 import urllib.parse
@@ -23,7 +23,7 @@ import wave
 
 import numpy as np
 
-import budget
+from core import budget
 from config import (DOUBAO_VOICE, ECHO_CANCEL, END_SILENCE, FRAME, GROQ_MODEL, BT_MIC_VOLUME, MIC_SOURCE, MIC_VOLUME, RATE, RUNTIME, TTS_AUTO_EMOTION, TTS_EMOTION, TTS_ENGINE, TTS_MODEL, TTS_SPEED, TTS_VOICE,
                     VOICE, WHISPER_MODEL)
 

@@ -14,7 +14,7 @@ import threading
 from decimal import Decimal, InvalidOperation
 
 from config import DATA
-import ledger as LG
+from skills import ledger as LG
 
 DIR = DATA / "tables"
 FIXED = ["id", "日期"]

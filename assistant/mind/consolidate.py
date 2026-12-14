@@ -12,9 +12,9 @@ import json
 import re
 import threading
 
-import budget
-import memory
-import state
+from core import budget
+from mind import memory
+from mind import state
 import os
 
 from config import DATA, MODEL, RUNTIME, SESSION_IDLE_RESET
@@ -522,13 +522,13 @@ def maybe_run(client, now: dt.datetime | None = None, force: bool = False) -> li
             except Exception as e:
                 print(f"(反思/周月摘要出错，下次再试: {e})")
         try:
-            import recall
+            from mind import recall
             recall.warm()  # 新写的记忆、片段：后台把向量补上
         except Exception:
             pass
         if results:
             try:
-                import offsite
+                from mind import offsite
                 offsite.maybe_push()  # 异地备份：离上次超过几小时、内容变了才推（后台线程）
             except Exception as e:
                 print(f"(异地备份出错: {e})")

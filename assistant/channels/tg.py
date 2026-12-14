@@ -334,7 +334,7 @@ class Telegram:
 
     def transcribe(self, voice: dict) -> str:
         import numpy as np
-        import voice as V
+        from speech import voice as V
         blob = self.download(voice["file_id"])
         p = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-f", "f32le", "-ac", "1", "-ar", str(RATE), "pipe:1"],
                            input=blob, capture_output=True, timeout=60)
@@ -393,7 +393,7 @@ class Telegram:
 
     def send_voice(self, text: str) -> None:
         """她的回答念成语音消息发过去，文字放在语音下面；合成不了或者太长就只发文字。"""
-        import voice as V
+        from speech import voice as V
         said = re.sub(r"https?://\S+", "", clean(text)).strip()   # 网址不念
         ogg, path = None, None
         if said and len(said) <= MAX_VOICE:

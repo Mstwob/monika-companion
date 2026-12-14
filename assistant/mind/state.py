@@ -13,7 +13,7 @@ import json
 import threading
 import uuid
 
-import memory
+from mind import memory
 
 _lock = threading.RLock()
 FMT = "%Y-%m-%d %H:%M"

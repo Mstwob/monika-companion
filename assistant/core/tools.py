@@ -1,11 +1,11 @@
 """给 Claude 的工具定义（名字、说明、参数）。工具的实现在 executor._run_tool 和各模块里。
 
 这里的说明文字她每轮都会看到，改了会让提示缓存重写一次。"""
-import browser
-import memory
-import screen
-import tasks
-import ui
+from hands import browser
+from mind import memory
+from perception import screen
+from skills import tasks
+from hands import ui
 
 MEMORY_TOOLS = [
     {

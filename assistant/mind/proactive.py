@@ -17,7 +17,7 @@ import datetime as dt
 import os
 import re
 
-import state
+from mind import state
 
 MAX_PER_DAY = int(os.environ.get("MONIKA_PROACTIVE_MAX", "4"))
 SELF_MAX = int(os.environ.get("MONIKA_SELF_MAX", "2"))

@@ -61,20 +61,20 @@ from concurrent.futures import Future
 
 from aiohttp import WSCloseCode, WSMsgType, web
 
-import budget
-import consolidate
-import presence
-import screen
-import proactive
-import senses
-import state
-import tasks
-import memory
-import voice
-import brain
-import executor
-from brain import Brain
-from executor import audit
+from core import budget
+from mind import consolidate
+from perception import presence
+from perception import screen
+from mind import proactive
+from perception import senses
+from mind import state
+from skills import tasks
+from mind import memory
+from speech import voice
+from core import brain
+from core import executor
+from core.brain import Brain
+from core.executor import audit
 from config import (AUTO_FOLLOW, WAKE_WORD, BARGE_IN, CONFIRM_TIMEOUT, END_SILENCE, FOLLOWUP_SECONDS, HOST, PORT, RUNTIME,
                     SPEAK_TYPED, TOKEN_FILE, WAKE_MAX_LEN, WAKE_UPLOADS)
 
@@ -341,8 +341,7 @@ class Monika:
         while True:
             text, origin, fut = self.turns.get()
             self.busy, self.origin = True, origin
-            brain.CHANNEL = "phone" if origin == "phone" else ""
-            brain.VOICE_REPLY = origin == "phone" and getattr(text, "voice", False)
+            voice_reply = origin == "phone" and getattr(text, "voice", False)  # 手机上发的语音消息：回答念成语音发回去
             self.splitter = voice.Splitter()
             self.t_ask, self.marks = time.time(), set()
             try:
@@ -375,12 +374,13 @@ class Monika:
                 self.emit("user", text=(f"（图片×{len(text.images)}）" if getattr(text, "images", None) else "") + text, origin=origin)
                 heard = origin == "voice" or getattr(text, "voice", False)  # 说出来的话（电脑上的语音、手机上的语音消息）：识别可能有错
                 reply = self.brain.ask(text, kind="task" if origin == "task" else "user", images=getattr(text, "images", None),
+                                       channel="phone" if origin == "phone" else "", voice_reply=voice_reply,
                                        **({"via": "voice"} if heard else {}))
                 self.work_state = ""  # 想完、做完了：后面只剩把话念完
                 failed = bool(getattr(self.brain, "last_error", ""))
                 speaking = self._speaking_turn()
                 if not speaking:
-                    self.emit("reply", text=reply, **({"voice": True} if brain.VOICE_REPLY and not failed else {}))
+                    self.emit("reply", text=reply, **({"voice": True} if voice_reply and not failed else {}))
                 if origin == "task" and failed:
                     # 调 Claude 出错了：提醒本身不能丢（once 任务已经从 tasks.json 里拿掉了），把原话发成通知
                     notify("提醒：" + text.split("】", 1)[-1].split("\n")[0])
@@ -926,13 +926,13 @@ def main():
                              "想重启服务，先在原来那个终端按 Ctrl+C。")
     token = load_token()
     try:  # 打开无障碍开关：之后启动的程序会把界面结构报出来，她才能用 ui 工具按编号操作（只在本次登录有效）
-        import ui
+        from hands import ui
         ui.enable()
     except Exception as e:
         print(f"(无障碍开关没打开: {e})")
     m = Monika(use_voice=a.voice)
     if tok := os.environ.get("TELEGRAM_BOT_TOKEN", "").strip():
-        import tg
+        from channels import tg
         m.remote = tg.Telegram(m, tok)
         m.remote.start()
         # 她找到好东西发到手机（send_to_phone）：经 Telegram 的发送线程发；没绑定就发不了

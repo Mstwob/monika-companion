@@ -8,8 +8,8 @@
 import os
 import time
 
-import screen
-import senses
+from perception import screen
+from perception import senses
 
 ENABLED = os.environ.get("MONIKA_AWARE", "1") != "0"
 AWAY_AFTER = 300   # 这么久没动静算离开

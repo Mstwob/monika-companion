@@ -7,7 +7,10 @@ from types import SimpleNamespace as NS
 ASSIST = Path(__file__).resolve().parent.parent  # assistant/（开发脚本放在 assistant/dev/ 里）
 sys.path.insert(0, str(ASSIST))
 os.environ.setdefault("ANTHROPIC_API_KEY", "sk-ant-fake")
-import memory, brain as B, executor as EX, voice as V
+from mind import memory
+from core import brain as B
+from core import executor as EX
+from speech import voice as V
 
 tmp = Path(tempfile.mkdtemp(prefix="monika-test-"))  # 不碰真实的 memory/ 和 sessions/
 V.ENGINE_FILE, V.ENGINE = tmp / "tts_engine", V.TTS_ENGINE  # 不受形象窗口上选的朗读引擎影响
@@ -15,29 +18,32 @@ B.MODEL_FILE, B.MODEL_KEY = tmp / "model", "default"  # 也不受形象窗口上
 memory.MEM, memory.SESS = tmp / "memory", tmp / "sessions"
 memory.BACKUPS = tmp / "memory_backups"  # 备份也写临时目录
 EX.LOG_DIR = tmp / "logs"  # 操作日志也写临时目录
-import budget as BG, tasks as TK
+from core import budget as BG
+from skills import tasks as TK
 BG.LEDGER, TK.FILE = tmp / "spend.json", tmp / "tasks.json"  # 花费账本、定时任务也写临时目录
-import consolidate as CS
+from mind import consolidate as CS
 CS.WATERMARK = tmp / "consolidated_until"
 CS.REFLECTED, CS.DEEP = tmp / "reflected_on", False  # 反思和周月摘要最后单独测（假 client 的回答是按脚本数好的）
-import recall as RC
+from mind import recall as RC
 RC.DB, RC.EMBED = tmp / "recall.db", False   # 向量缓存写临时目录；测试里不加载真的向量模型
 B.EARLIER_FILE = tmp / "earlier.json"
-import job as JB, browser as BW
-import claude_log as CL
+from core import job as JB
+from hands import browser as BW
+from skills import claude_log as CL
 CL.ROOT = tmp / "claude-projects"  # 不读真的 Claude Code 对话记录
 CL.DESKTOP = tmp / "claude-desktop"  # 也不读真的桌面端对话信息
 JB.FILE = tmp / "job.json"  # 长任务的进度也写临时目录
-import ledger as LG
+from skills import ledger as LG
 LG.FILE = tmp / "ledger.csv"  # 账本也写临时目录
-import table as TB, script as SCR
+from skills import table as TB
+from skills import script as SCR
 TB.DIR, SCR.DIR = tmp / "tables", tmp / "scripts"  # 记录表和脚本也写临时目录
-import offsite as OS
+from mind import offsite as OS
 OS.REMOTE, OS.STAMP, OS.GNUPG, OS.REPO = "", tmp / "offsite_last", tmp / "gnupg", tmp / "offsite"  # 绝不往真的备份仓库推
 V.speak = lambda t: None  # 测试里不出声
-import computer as _CL
+from hands import computer as _CL
 _CL.screen_locked = lambda: False  # 不看真的锁屏（对方离开电脑时真锁着，按键用例全会被拦）；锁屏的用例自己设
-import senses as SE
+from perception import senses as SE
 SE.IRQ_FILE = tmp / "no-interrupts"  # 不读真的键盘中断（测试跑着时有人打字，"有没有动静"就不准了）
 SE._media = SE._audio = SE._battery = lambda: ""  # 不读真的播放器、声卡、电池；感知的用例自己设
 ok = lambda c, m: print(("PASS " if c else "FAIL ") + m) or c
@@ -182,7 +188,8 @@ brain.ask("查一下")
 results.append(ok(("tool", {"name": "web_search", "detail": "pixel 价格"}) in events, "联网搜索发 tool 事件"))
 
 # 5c) 读屏：黑名单、截哪块、涂黑哪些（假 hyprctl，不真截图）
-import json as _json, screen as SC
+import json as _json
+from perception import screen as SC
 rules = SC.load_blocklist()
 results.append(ok(SC.blocked({"class": "wechat", "title": "微信"}, rules) and not SC.blocked({"class": "wechat-devtools", "title": "xuxu"}, rules)
                   and SC.blocked({"class": "google-chrome", "title": "招商银行 - Google Chrome"}, rules)
@@ -250,7 +257,7 @@ results.append(ok(SC.LAST.get("area") == (0, 0, 1600, 1000) and SC.LAST.get("siz
                   "截屏幕上看得见的窗口，可以按图点"))
 results.append(ok(SC.capture("screen", "wechat")[0] is None and grabbed == ["bb2", "aa1"], "黑名单窗口不截"))
 EX.AUTO_SHOT = False  # 前面这些用例只看动作本身；自动截图在最后单独测
-import computer as _C
+from hands import computer as _C
 results.append(ok(not _C.keys_risky("ctrl+w", {"class": "google-chrome"}) and _C.keys_risky("ctrl+w", {"class": "kate"})
                   and _C.keys_risky("ctrl+shift+w", {"class": "google-chrome"}), "浏览器里 ctrl+w 不用确认，别处要"))
 try:
@@ -261,7 +268,8 @@ results.append(ok(bad_ok, "按键里混了网址：整串拒绝，一个键都�
 
 
 # 5d) 操作电脑：假 hyprctl / ydotool / wtype，只记命令不真动
-import computer as CP, time as _t
+import time as _t
+from hands import computer as CP
 ran = []
 CP._run = lambda cmd, timeout=10: ran.append(cmd) or ""
 def fake_dispatch(lua):  # 假 hyprctl：切焦点真的会改"当前窗口"
@@ -798,7 +806,10 @@ BG.TASK_BUDGET = old_tb
 
 
 # ---- 9) 感知：在不在电脑前、在用什么（假 hyprctl）
-import presence as PR, state as ST, proactive as PA, datetime as _d2
+import datetime as _d2
+from perception import presence as PR
+from mind import state as ST
+from mind import proactive as PA
 cur = {"x": 1, "y": 1}
 PH = {"cursorpos": cur, "activewindow": {"address": "0xk", "class": "kitty", "title": "vim notes"}}
 old_hypr, SC._hypr = SC._hypr, lambda what: PH[what]
@@ -1482,7 +1493,7 @@ results.append(ok("找一些搞笑视频" in _ops and "被对方打断" in _ops 
 memory.forget("find-means-pick")
 
 # ---- Telegram（手机）：配对、只认绑定的聊天、手机那轮的确认按钮/截图/不朗读、不在电脑前时提醒发过去（假 Bot API，不联网）
-import tg as TG
+from channels import tg as TG
 TG.CHAT_FILE, TG.CODE_FILE = tmp / "telegram_chat", tmp / "telegram_code"
 _old_chat_env = os.environ.pop("TELEGRAM_CHAT_ID", None)
 
@@ -1567,9 +1578,9 @@ def _tap_yes():
 _th2.Thread(target=_tap_yes, daemon=True).start()
 _th2.Thread(target=tm_.worker, daemon=True).start()
 _seen_sys = []
-_old_sb = B.system_blocks; B.system_blocks = lambda *a, **k: (_seen_sys.append(B.CHANNEL), _old_sb(*a, **k))[1]
+_old_tc = B.turn_context; B.turn_context = lambda *a, **k: ("channel" in k and _seen_sys.append(k["channel"]), _old_tc(*a, **k))[1]   # 只记 ask 那次（system_parts 也会调它）
 _reply = tm_.submit("把 victim3 删了", "phone").result(timeout=10)
-B.system_blocks, V.speak = _old_sb, _old_speak
+B.turn_context, V.speak = _old_tc, _old_speak
 _tt = [c[1].get("text", "") for c in tbot.calls if c[0] == "sendMessage"]
 results.append(ok(not victim3.exists() and _reply == "删好啦。" and tspk.said == [] and _asked_voice == [] and _seen_sys == ["phone"]
                   and any("删 victim3" in x for x in _tt) and _tt[-1] == "删好啦。",
@@ -1629,11 +1640,11 @@ results.append(ok(getattr(fm, "voiced", "") == "今天累不累" and len(_v) == 
 _vm = S.Monika(brain=B.Brain(client=Fake([resp([text("不累～")], "end_turn"), resp([text("好")], "end_turn")])))
 _vev = []; _vm.remote = NS(on_event=lambda m, o: _vev.append(m))
 _vsys = []
-_old_sb2 = B.system_blocks; B.system_blocks = lambda *a, **k: (_vsys.append(B.VOICE_REPLY), _old_sb2(*a, **k))[1]
+_old_tc2 = B.turn_context; B.turn_context = lambda *a, **k: ("voice_reply" in k and _vsys.append(k["voice_reply"]), _old_tc2(*a, **k))[1]
 _th2.Thread(target=_vm.worker, daemon=True).start()
 _vm.submit("今天累不累", "phone", voice=True).result(timeout=10)
 _vm.submit("嗯", "phone").result(timeout=10)
-B.system_blocks = _old_sb2; B.VOICE_REPLY = False; B.CHANNEL = ""
+B.turn_context = _old_tc2
 _vr = [m for m in _vev if m["type"] == "reply"]
 results.append(ok(_vsys == [True, False] and _vr[0].get("voice") is True and "voice" not in _vr[1],
                   "服务：语音来的那轮告诉她回答会被念出来，reply 带 voice；打字来的不带"))
@@ -1649,7 +1660,7 @@ results.append(ok(isinstance(_first, list) and _first[0]["text"].startswith(B.TU
                   and "（发了1张图片）这件好看吗" in _logged
                   and not any(b.get("type") == "image" for b in _later) and B.OLD_PHOTO in json.dumps(_later, ensure_ascii=False),
                   "带图的那句：图和话一起给她，对话记录不存图，两轮后图换成一句话"))
-B.CHANNEL = ""; S.screen.ON_SHOT = None
+S.screen.ON_SHOT = None
 if _old_chat_env is not None:
     os.environ["TELEGRAM_CHAT_ID"] = _old_chat_env
 
@@ -1731,7 +1742,7 @@ results.append(ok(not EX.is_risky({"command": 'ls -d */ | grep -i -E "mv|song"'}
                   and EX.is_risky({"command": "cat .runtime/token"}) and EX.is_risky({"command": 'bash -c "rm -rf x"'})
                   and EX.is_risky({"command": "rm x"}) and EX.is_risky({"command": 'curl -d "a=1" http://x'}),
                   "命令风险：引号里的搜索词、which 查名字、读服务日志不算；sh -c 里的、读密钥照样算"))
-import computer as _C
+from hands import computer as _C
 results.append(ok(_C.is_claude({"class": "com.anthropic.Claude"}) and not _C.is_claude({"class": "kitty", "title": "claude"})
                   and _C.send_keys_only("Return") and _C.send_keys_only("ctrl+Return") and not _C.send_keys_only("ctrl+w"),
                   "往 Claude 桌面端发话：她标了 risky 也不问（只认回车发送）"))
@@ -1778,7 +1789,7 @@ results.append(ok(hk.follow_until < _tk.time() + 1, "只用快捷键：提醒、
 (V.pick_mic, V.set_mic_volume, V.EchoCancel, V.Mic, V.transcribe, V.warm, V.warm_tts, V.headphones) = _saved
 
 # 锁屏时（hyprlock 在跑）点击、按键、切窗口都直接说清楚是锁屏，不再报"切不回前面"
-import computer as _C
+from hands import computer as _C
 _old_lock = _C.screen_locked
 _C.screen_locked = lambda: True
 try:
@@ -2134,7 +2145,8 @@ results.append(ok("都渲染完了" in _bcl.client.seen[1]["messages"][-1]["cont
                   and "claude_sessions" not in B.PLAN_TOOLS, "大脑里调 claude_sessions 拿到对话内容；规则里写了问 Claude 进度先读记录"))
 
 # 6) 按界面结构操作桌面程序（ui 工具）：助手程序和窗口都用假的
-import ui as UI, computer as CP
+from hands import ui as UI
+from hands import computer as CP
 _uw = {"address": "0xabc", "class": "org.kde.dolphin", "title": "下载", "pid": 77, "at": [100, 50], "size": [800, 600]}
 _calls, _state6 = [], {"done": True, "typed": True, "win": dict(_uw)}
 _tree = "下载\n[1] 输入框 搜索\n[2] 按钮 新建文件夹\n[3] 按钮 删除\n[4] 密码框 口令（内容不读，也不能替对方输入）"
@@ -2358,7 +2370,9 @@ results.append(ok("写文件" not in _q12[0] and "解码" not in _q12[0] and "�
                   "脚本：python 里的大于号、re.compile 不误报；删脚本要确认、挪进 _deleted；进异地备份"))
 
 # ---- 情绪：种类、强度、会淡、会延续；聊天中的〔心情〕标记；朗读语气跟着心情
-import datetime as _d7, state as ST7, proactive as PA7
+import datetime as _d7
+from mind import state as ST7
+from mind import proactive as PA7
 ST7.save({"first_met": "2026-12-01", "days_talked": 3, "last_day": "2026-12-10", "followups": [], "proactive": {}})
 _D7 = lambda h, m=0, d=13: _d7.datetime(2026, 12, d, h, m)
 ST7.set_mood("阿杰说我笨", "有点委屈", 6 / 9, now=_D7(10))
@@ -2466,7 +2480,7 @@ EX.PHONE = _old_ph
 results.append(ok(_r9.startswith("发到") and _sent9[-1].startswith("这个视频") and "send_to_phone" in EX.SELF_TOOLS
                   and "send_to_phone" in [t["name"] for t in B.TOOLS], "send_to_phone 工具接进大脑，自己逛的那轮能用"))
 
-import saydo as _SD2
+from core import saydo as _SD2
 results.append(ok(_SD2.claims("还带番茄钟，到点会响铃，提醒你该起来活动一下了。要是你想让我到点提醒你，告诉我隔多久就行。", set()) == []
                   and [c[0] for c in _SD2.claims("好，我九点提醒你。", set())] == ["remind"]
                   and [c[0] for c in _SD2.claims("十分钟后叫你哦。", set())] == ["remind"],
@@ -2510,7 +2524,7 @@ results.append(ok(_a1 == ["day30", "user-mom-birthday-2027"] and _a2 == [] and _
                   "纪念日：提前几天记一件准备小惊喜（do）、一件当天说（say）；一天只看一次，同一个日子不重复记"))
 
 # ---- 说到做到：嘴上说了、这一轮没做，补一次机会；做了就不打扰
-import saydo as SD
+from core import saydo as SD
 _cases = [("好呀，我记下啦，你喜欢吃辣", set(), ["memory"]), ("好呀，我记下啦", {"write_memory"}, []), ("要我帮你记下来吗？", set(), []),
           ("我还没记下来", set(), []), ("好，明天早上八点我叫你起床", set(), ["remind"]), ("提醒设好了", {"schedule_task"}, []),
           ("回头我帮你找找好听的歌", set(), ["later"]), ("下次再说吧", set(), []), ("我已经帮你把窗口关掉了", set(), ["done"]),
@@ -2545,7 +2559,8 @@ results.append(ok(len(_sd3.client.seen) == 3 and SD.MARK in str(_sd3.client.seen
 SE.IRQ_FILE = tmp / "interrupts"
 SE.IRQ_FILE.write_text("           CPU0  CPU1\n   1:          5   3  IR-IO-APIC    1-edge      i8042\n  12:   1   1  IR-IO-APIC   12-edge      i8042\n")
 results.append(ok(SE.input_count() == 10, "键盘：读笔记本键盘（i8042）的中断总数"))
-import presence as PR7, screen as SC7
+from perception import presence as PR7
+from perception import screen as SC7
 _oh7 = SC7._hypr
 SC7._hypr = lambda what: {"x": 1, "y": 1} if what == "cursorpos" else {"address": "0x1", "class": "kitty", "title": "vim", "fullscreen": 2}
 PR7.reset(); PR7.sample(1000.0); PR7.sample(1400.0)
@@ -2581,7 +2596,7 @@ results.append(ok("你平常说话的样子" in memory.core_text() and "说话�
 # 数据目录：记忆、对话、日志、任务、运行时文件都在 DATA 里，不在代码目录（免得随代码提交出去）。新进程里查默认值（上面的测试把路径都换成了临时目录）
 import subprocess as _sp9
 _dd = tmp / "datadir"
-_chk = ("import config, memory, brain, executor, consolidate, tasks, budget, recall, job, voice, tg, ledger, table, script\n"
+_chk = ("import config\nfrom mind import memory, consolidate, recall\nfrom core import brain, executor, budget, job\nfrom skills import tasks, ledger, table, script\nfrom speech import voice\nfrom channels import tg\n"
         "paths = [memory.MEM, memory.SESS, memory.BACKUPS, executor.LOG_DIR, consolidate.LOG_DIR, consolidate.WATERMARK, tasks.FILE,"
         " budget.LEDGER, recall.DB, job.FILE, ledger.FILE, table.DIR, script.DIR, brain.EARLIER_FILE, brain.MODEL_FILE, voice.ENGINE_FILE, tg.CHAT_FILE, config.TOKEN_FILE]\n"
         "d, b = config.DATA.resolve(), config.BASE.resolve()\n"
@@ -2592,6 +2607,26 @@ _sh9 = (ASSIST / "monika.sh").read_text()
 results.append(ok(_r9.stdout.strip() == "True" and "MONIKA_DATA" in _js9 and ".local/share/monika" in _js9 and "ROOT, \".runtime" not in _js9
                   and '"$RT/server.log"' in _sh9 and " .runtime/" not in _sh9,
                   "数据目录：所有数据都在 MONIKA_DATA（默认 ~/.local/share/monika）下，不在代码目录；形象窗口和启动脚本也去那里找 token、写日志"))
+
+# ---- 体积护栏（CLAUDE.md「控制技术债」）：她运行时的代码（不含 dev/）一个文件不超过 1000 行、一个函数不超过 100 行。
+# 已经超的列在 _SIZE_OK 里，上限就是现在的长度：只许变短，拆小了就把这一项删掉
+import ast as _ast9
+FILE_MAX, FUNC_MAX = 1000, 100
+_SIZE_OK = {"core/brain.py:Brain.ask": 252, "server.py:Monika._voice_session": 165, "cli.py:main": 116, "skills/table.py:_do": 107}
+_too_big = []
+for _p9 in sorted(p for p in ASSIST.rglob("*.py") if not {".venv", "dev", "__pycache__"} & set(p.relative_to(ASSIST).parts)):
+    _src9 = _p9.read_text(encoding="utf-8")
+    if _src9.count("\n") > FILE_MAX:
+        _too_big.append(f"{_p9.relative_to(ASSIST).as_posix()} {_src9.count(chr(10))} 行")
+    _t9 = _ast9.parse(_src9)
+    _cls9 = {f: c.name for c in _ast9.walk(_t9) if isinstance(c, _ast9.ClassDef) for f in c.body}
+    for _f9 in _ast9.walk(_t9):
+        if isinstance(_f9, (_ast9.FunctionDef, _ast9.AsyncFunctionDef)):
+            _k9 = f"{_p9.relative_to(ASSIST).as_posix()}:{_cls9[_f9] + '.' if _f9 in _cls9 else ''}{_f9.name}"
+            _n9 = _f9.end_lineno - _f9.lineno + 1
+            if _n9 > _SIZE_OK.get(_k9, FUNC_MAX):
+                _too_big.append(f"{_k9} {_n9} 行")
+results.append(ok(not _too_big, f"体积护栏：文件 ≤ {FILE_MAX} 行、函数 ≤ {FUNC_MAX} 行（已超的只许变短）{_too_big or ''}"))
 
 print(f"\n{sum(results)}/{len(results)} 通过；临时目录 {tmp}")
 sys.exit(0 if all(results) else 1)
