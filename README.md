@@ -1,8 +1,8 @@
 # Monika — a personal AI companion that lives on your Linux desktop
 
-[![演示视频 / Demo video](docs/demo.jpg)](https://github.com/Mstwob/monika-companion/releases/download/v0.1.0/monika-demo.mp4)
+[![宣传片 / Trailer](docs/trailer.jpg)](https://github.com/Mstwob/monika-companion/releases/download/v0.1.0/monika-trailer.mp4)
 
-▶ [演示视频 / Demo video（5 分钟，41MB）](https://github.com/Mstwob/monika-companion/releases/download/v0.1.0/monika-demo.mp4)
+▶ [宣传片 / Trailer（2 分钟，57MB）](https://github.com/Mstwob/monika-companion/releases/download/v0.1.0/monika-trailer.mp4)
 <sub>视频里的形象是作者自己用的同人角色（非官方同人作品，与 Team Salvato 无关），仓库自带的是占位形象。
 The character in the video is the author's personal fan-art avatar (unofficial, not affiliated with Team Salvato); the repo ships a placeholder.</sub>
 
