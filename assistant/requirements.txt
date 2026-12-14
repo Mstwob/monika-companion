@@ -16,5 +16,5 @@ tokenizers==0.23.3
 
 # 不在这里、要用系统包装的：
 #   ui_helper.py 用系统的 /usr/bin/python3 跑，要 python-gobject + at-spi2-core（venv 里装不了 gi）
-#   命令行程序：git gnupg（异地备份）ffmpeg mpv grim slurp wtype ydotool wl-clipboard pipewire(pw-record) libpulse(pactl) libnotify(notify-send)
+#   命令行程序：git gnupg（异地备份）ffmpeg mpv grim slurp wtype ydotool wl-clipboard pipewire(pw-record) libpulse(pactl) libnotify(notify-send) bubblewrap(bwrap，命令沙箱)
 #   形象窗口：electron43；她自己的浏览器：google-chrome（或 chromium）；窗口管理：Hyprland（hyprctl）

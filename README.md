@@ -25,11 +25,14 @@ do things on your computer — with a code-enforced safety layer for anything ir
   managers, banking, chat apps are blacked out), keyboard/mouse via ydotool/wtype, desktop apps through the
   accessibility tree (AT-SPI — works even while the screen is locked), and her own Chrome profile driven over CDP.
 - **Safety by code, not by prompt**: risky actions (send, pay, delete, submit, install, change settings) require an
-  explicit confirmation from the client; secrets are pattern-matched and refused; her own saved scripts are
+  explicit confirmation from the client; shell commands and her saved scripts run in a bubblewrap sandbox where
+  secrets don't exist, the code is read-only and there is no channel to act outside it (no Wayland/D-Bus/Hyprland
+  sockets; opening a URL is handed to the outside, executables are refused); her own saved scripts are
   re-confirmed whenever they would delete/move/upload/download/install or their hash changes.
 - **Mood and autonomy**: a mood with type, intensity and per-type half-life; things she wants to do or say;
   proactive messages with daily caps; while you're away she can do one small task on her own, or browse the web for
   something you'd like and send it to your phone (Telegram) — capped, de-duplicated, verified by opening it first.
+  `./monika.sh report` shows what she did on her own each day, which step failed and what it cost.
 - **"Say–do" consistency check**: at the end of each turn the code checks that what she said she did ("noted it",
   "I'll remind you") matches the tools she actually called, and gives her one chance to fix it.
 - **Personal tools she can extend herself**: a ledger (CSV), self-made record tables, saved scripts, scheduled tasks,
@@ -43,7 +46,8 @@ do things on your computer — with a code-enforced safety layer for anything ir
 ## Requirements
 
 Linux with Wayland + **Hyprland** + PipeWire (screen/window tools assume Hyprland), Python 3.12+, an Anthropic API key.
-Optional: Groq key (speech recognition), Electron (avatar), Chrome/Chromium (her browser), Telegram bot token.
+Optional: Groq key (speech recognition), MiniMax or Doubao key (nicer TTS), Electron (avatar), Chrome/Chromium (her browser),
+Telegram bot token, `bwrap` (bubblewrap, sandbox for her shell commands — strongly recommended).
 System packages are listed at the bottom of `assistant/requirements.txt`.
 
 ## Quick start
@@ -78,9 +82,9 @@ cd assistant
 - `assistant/` — entry points and config at the top (`server.py` — WebSocket on 127.0.0.1 with a token, protocol documented
   at the top; `cli.py`; `config.py`; `pyproject.toml`), everything else grouped into packages:
   - `core/` — brain/tool loop (`brain.py`), tool definitions (`tools.py`), tool execution and risk checks (`executor.py`),
-    say-do consistency check (`saydo.py`), long-task progress (`job.py`), spend tracking (`budget.py`)
+    shell sandbox (`sandbox.py`), say-do consistency check (`saydo.py`), long-task progress (`job.py`), spend tracking (`budget.py`)
   - `mind/` — memory (`memory.py`, `recall.py`, `consolidate.py`), her own state and mood (`state.py`), proactive behaviour
-    (`proactive.py`), encrypted off-site backup (`offsite.py`)
+    (`proactive.py`), daily report of what she did on her own (`report.py`), encrypted off-site backup (`offsite.py`)
   - `perception/` — presence, ambient senses, screenshots with a window blocklist
   - `hands/` — keyboard/mouse/windows (`computer.py`), accessibility tree (`ui.py`), her own Chrome (`browser.py`)
   - `speech/` — TTS, microphone, STT; `channels/` — Telegram; `skills/` — scheduled tasks, ledger, tables, saved scripts
@@ -110,7 +114,7 @@ Monika 是一个跑在你自己 Linux 桌面上的 AI 伴侣兼助理，大脑�
 
 **记得你，像真人一样记得**
 - 一条记忆一个 Markdown 文件，自动生成索引，你也可以直接打开改。
-- 每次停聊 2 分钟后自动整理：写当天的日记、补记漏掉的事、合并重复的、写成「片段卡片」、记下自己犯过的错（经验）。
+- 你说过话、停聊 2 分钟后自动整理（她自己跑的定时任务不算）：写当天的日记、补记漏掉的事、合并重复的、写成「片段卡片」、记下自己犯过的错（经验）。
 - 每天一次「睡着时的反思」：重写她对你的整体了解（画像）和你们俩的关系，挑几句她自己说过的话当作说话样本，让不同模型说话一个味。
 - 每周、每月把日记压成摘要；每天备份，旧版本留在 `_history/`。
 - 回想：关键词（中文按两字切）+ 可选的本地向量检索（bge-small-zh，ONNX，不联网）。不只看你这句话，
@@ -127,7 +131,7 @@ Monika 是一个跑在你自己 Linux 桌面上的 AI 伴侣兼助理，大脑�
 - 可选回声消除，戴耳机时能直接开口打断她。
 
 **看屏幕、操作电脑（Wayland / Hyprland）**
-- 执行命令、开应用、切窗口和工作区；截图可以只截某个窗口、不抢焦点。
+- 执行命令（在沙箱里）、开应用、切窗口和工作区；截图可以只截某个窗口、不抢焦点。
 - 读屏黑名单：密码管理器、网银支付、聊天软件、无痕窗口一律涂黑、不报标题（`screen_blocklist.txt`，改了立刻生效）。
 - 键鼠：ydotool + wtype（中文走剪贴板粘贴），点击坐标只认 2 分钟内的截图。
 - 桌面程序走无障碍树（AT-SPI）读写：不经过屏幕和键鼠，**锁屏时也能用**。
@@ -136,7 +140,9 @@ Monika 是一个跑在你自己 Linux 桌面上的 AI 伴侣兼助理，大脑�
 
 **安全由代码把关，不靠提示词**
 - 发出去、付钱、删除、提交、改设置、安装这类收不回来的事，代码拦下来，在客户端弹确认，你点了才做。
-- 读密钥、读 `.env` 这类命令按规则直接拒绝。
+- 她跑的命令和脚本在 bwrap 沙箱里：密钥和登录信息（`.env`、`~/.ssh`、浏览器资料……）在里面不存在，代码目录只读，
+  也没有能在外面执行东西、按键盘的通道（没有 Wayland、D-Bus、Hyprland）；打开网址转到沙箱外开，会执行东西的文件不开。
+- 读密钥、读 `.env` 这类命令另外还有规则直接拒绝（没装 bwrap 时就只剩这层）。
 - 她自己存的脚本：内容里有删除/移动/上传/下载/安装/提权的，每次运行都要确认；文件在外面被改过要重新确认。
 - 服务只监听 127.0.0.1，要带 token，浏览器网页发起的连接一律拒绝。
 
@@ -148,6 +154,7 @@ Monika 是一个跑在你自己 Linux 桌面上的 AI 伴侣兼助理，大脑�
 - 「陪我看」：你看视频、看网页时，她每隔几分钟看一眼，像坐在旁边一样偶尔说一句。
 - 纪念日：认识第 100 天、生日这类日子提前几天准备小惊喜，当天拿出来。
 - **说到做到**：一轮结束时代码核对她说的话和真的调过的工具（"记下了"却没写记忆、"到时提醒你"却没建定时任务），对不上就让她补一次。
+- **自主行为日报**：`./monika.sh report` 看她某天自己做了什么——主动开口、自己做事、陪看、定时任务——各用了什么、哪步没成、花了多少。
 
 **她自己的小工具**
 - 账本（CSV，表格软件直接能开）：记账、查、分类汇总都由代码算，可以自己加栏目（比如报销状态）。
@@ -166,7 +173,7 @@ Monika 是一个跑在你自己 Linux 桌面上的 AI 伴侣兼助理，大脑�
 
 ### 需要什么
 - Linux：Wayland + **Hyprland** + PipeWire（窗口、截图相关的功能按 Hyprland 写的）。
-- Python 3.12+、Anthropic API key（必需）；Groq key（语音识别，可选）；豆包或 MiniMax key（更好听的朗读，可选）。
+- Python 3.12+、Anthropic API key（必需）；Groq key（语音识别，可选）；MiniMax 或豆包 key（更好听的朗读，可选）；`bwrap`（命令沙箱，强烈建议装）。
 - 形象窗口要 Electron，她的浏览器要 Chrome/Chromium，读桌面程序要系统 Python 的 `python-gobject` 和 `at-spi2-core`。
   完整的系统包清单在 `assistant/requirements.txt` 末尾。
 
