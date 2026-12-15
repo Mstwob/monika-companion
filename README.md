@@ -1,8 +1,8 @@
-# Monika — a personal AI companion that lives on your Linux desktop
+# Monika in your heart — a personal AI companion that lives on your Linux desktop
 
 https://github.com/user-attachments/assets/b7c3356e-a8c4-444f-b675-ce4db58b1935
 
-[高清版 / 1080p](https://mstwob.github.io/monika-companion/)
+[高清版 / 1080p](https://mstwob.github.io/monika-in-your-heart/)
 <sub>视频里的形象是作者自己用的同人角色（非官方同人作品，与 Team Salvato 无关），仓库自带的是占位形象。
 The character in the video is the author's personal fan-art avatar (unofficial, not affiliated with Team Salvato); the repo ships a placeholder.</sub>
 
