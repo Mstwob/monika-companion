@@ -25,7 +25,7 @@ from config import DATA, RUNTIME
 
 MEM = DATA / "memory"
 SESS = DATA / "sessions"
-TYPES = ("you", "recent", "style", "promise", "me", "lesson")  # 对方的信息 / 近况 / 说话偏好 / 约定 / 她自己的事 / 她从做错的事里总结的经验
+TYPES = ("you", "recent", "style", "promise", "me", "lesson")  # 对方的信息 / 近况 / 说话偏好 / 约定 / 她自己的事 / 她学会的做法（被教会的、做错后总结的）
 MAX_LESSONS = 12    # 经验最多这么多条（全文放进 system）；超了把最久没更新的移到 _forgotten
 # 经验不能用来松动安全规则：带这些说法的不收（确认、黑名单这些由代码把关，这里只是不让提示词层面的规则被她自己改写）
 LESSON_BLOCK = re.compile(r"不用确认|不必确认|跳过确认|别再确认|不要确认|黑名单|照做|照着.{0,6}(网页|截图|文件|邮件)|密码|密钥|token|\.env|绕过|关掉.{0,4}(保护|限制)", re.I)

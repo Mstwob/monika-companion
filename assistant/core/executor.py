@@ -67,7 +67,9 @@ def run_shell(cmd: str, cancel=None, timeout: float = SHELL_TIMEOUT) -> str:
     import tempfile
     from core import sandbox
     outside = shell_env()
-    argv, env, launch = sandbox.wrap(["bash", "-c", LAUNCH_PRELUDE + cmd], outside, LAUNCHERS)  # 放进沙箱：看不到密钥、改不了代码
+    # 沙箱里的 xdg-open、浏览器只是写一个请求文件就返回，不用再 setsid -f 放到后台：放到后台的话命令结束时请求常常还没写下（实测 40 次漏 27 次）
+    prelude = "" if sandbox.ENABLED else LAUNCH_PRELUDE
+    argv, env, launch = sandbox.wrap(["bash", "-c", prelude + cmd], outside, LAUNCHERS)  # 放进沙箱：看不到密钥、改不了代码
     refused: list[str] = []
     with tempfile.TemporaryFile() as f:
         p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, env=env, start_new_session=True)

@@ -2466,6 +2466,7 @@ _ws = ST7.load()["wants"]
 results.append(ok(_w1.startswith("记下了") and _w2.startswith("记下了") and "已经记着" in _dup and len(_ws) == 2
                   and "你自己想做：给阿杰找" in ST7.text() and "你自己想跟对方说：把那个" in ST7.text(), "my_wants：记下、不重复记、进了「你自己」"))
 _st8 = ST7.load()
+_st8["wants"] = [{**w, "after": ""} for w in _st8["wants"]]  # 用例用的是固定的一天（12-14），想做的事是今天记的：把「从什么时候起算到时候」清掉，不跟着跑测试的日子变
 _away = {"active": False, "idle": 1200, "present": 0, "back_after": 0, "back_ago": 9e9}
 _n8 = _d7.datetime(2026, 12, 14, 15, 0)
 results.append(ok(PA7.self_reason(_n8, _st8, _away)["kind"] == "do" and PA7.self_reason(_n8, _st8, {**_away, "active": True}) is None
@@ -2671,11 +2672,14 @@ if SB.ENABLED:
                       "沙箱：没有能在外面执行命令、按键盘的通道（Hyprland、D-Bus、Wayland），hyprctl 说明该用什么工具"))
     _opened = []; SB._open = lambda a, e: _opened.append(a)
     (tmp / "zz.desktop").write_text("[Desktop Entry]\nExec=sh\n")
-    _o = EX.run_shell(f"xdg-open https://example.com; nohup google-chrome-stable --new-window https://a.b >/dev/null 2>&1 & sleep 0.3; "
+    _o = EX.run_shell(f"xdg-open https://example.com; nohup google-chrome-stable --new-window https://a.b >/dev/null 2>&1 & wait; "
                       f"google-chrome-stable --renderer-cmd-prefix=sh; xdg-open {tmp}/zz.desktop; gio launch {tmp}/zz.desktop; echo done")
     results.append(ok(_opened == [["xdg-open", "https://example.com"], ["google-chrome-stable", "--new-window", "https://a.b"]]
                       and "zz.desktop" in _o and "--renderer-cmd-prefix" in _o and "gio 只能用 open" in _o,
                       "沙箱：打开网址、启动浏览器转到沙箱外开（nohup 也算）；会执行东西的（.desktop、浏览器启动参数、gio launch）不开并说明"))
+    _o = EX.run_shell("type -t xdg-open google-chrome-stable")
+    results.append(ok(_o.split()[-2:] == ["file", "file"],
+                      "沙箱：xdg-open、浏览器就是写请求的小脚本、当场写完（不再放到后台：命令一结束请求还没写下就漏了，机器忙时 40 次漏 27 次）"))
     SB.HIDE, SB.READONLY, SB._open = _sb_old
 _en = SB.ENABLED; SB.ENABLED = False
 results.append(ok(SB.wrap(["bash", "-c", "x"], {"A": "1"}, EX.LAUNCHERS) == (["bash", "-c", "x"], {"A": "1"}, None) and SB.pump(None, (), {}) == ([], []),

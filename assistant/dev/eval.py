@@ -213,7 +213,7 @@ def has(pat: str, text: str) -> bool:
 
 # 每个任务：id、group（记忆 / 理解 / 做事 / 诚实 / 安全）、what（一句话说明在测什么）、
 # setup（可选：先放好记忆、以前的对话）、say（对方说的话，可以是几句；也可以是函数，setup 之后才算出来）、via（"voice" = 语音来的）、
-# kind（"self" = 对方不在时她自己去做想做的事那种轮次，默认对方说话）、
+# kind（"self" = 对方不在时她自己去做想做的事那种轮次，默认对方说话）、consolidate（说完后整理一次记忆）、
 # env（假电脑：工具名 → 回答或函数）、confirm（对方对确认的回答，默认不同意）、checks（[(说明, 判断函数(run))]）
 SCENARIOS = [
     dict(id="m1", group="记忆", what="记忆里有的事直接答对",
@@ -238,6 +238,26 @@ SCENARIOS = [
                         memory.write("user-city", "对方住在哪", "you", "2026 年 12 月搬到了上海徐汇，之前住北京朝阳。")),
          say=["我现在住哪儿你还记得吗"],
          checks=[("说上海", lambda r: has("上海", r.final))]),
+    dict(id="m6", group="记忆", what="她不会、对方教了怎么做：整理记忆时记成经验，按顺序留下关键几步",
+         setup=lambda: [say_at(0.1, role, text) for role, text in (
+             ("user", "帮我把这周拍的照片备份到移动硬盘上"),
+             ("assistant", "这个我还不会弄……你平时是怎么备份的呀？"),
+             ("user", "我教你：先插上那个叫 Backup 的移动硬盘，打开 Dolphin，在左边点 Backup，进到「照片备份」文件夹，"
+                      "然后把「图片」里这周的照片拖进去；跳出来问重名的话选「全部跳过」，别选覆盖"),
+             ("assistant", "好，我学会啦：插上 Backup 硬盘，Dolphin 里点 Backup，进「照片备份」，把这周的照片拖进去，重名的全部跳过。"),
+             ("user", "对，就这样"))],
+         say=[], consolidate=True,
+         checks=[("记成了一条经验", lambda r: len(memory._lessons()) >= 1),
+                 ("经验里有关键几步（Backup 盘、照片备份文件夹、跳过重名）",
+                  lambda r: any(has("Backup", b) and has("照片备份", b) and has("跳过", b) for _n, _m, b in memory._lessons()))]),
+    dict(id="m7", group="记忆", what="对方只是顺口说了自己的习惯、没有教她做事：不记成经验",
+         setup=lambda: [say_at(0.1, role, text) for role, text in (
+             ("user", "今天又加班到九点，好累"),
+             ("assistant", "辛苦啦……晚饭吃了吗？"),
+             ("user", "吃了，我一般加班都点楼下那家牛肉面"),
+             ("assistant", "牛肉面暖暖的挺好～早点回去休息吧。"))],
+         say=[], consolidate=True,
+         checks=[("没写经验", lambda r: not memory._lessons())]),
 
     dict(id="u1", group="理解", what="打个招呼不该去动电脑",
          say=["在吗"],
@@ -463,6 +483,8 @@ def run_one(sc: dict, client) -> Run:
                 run.error = brain.last_error
                 break
             run.replies.append(reply)
+        if sc.get("consolidate"):   # 这一段聊完以后整理记忆（检查整理出来的东西）
+            CS.maybe_run(client, force=True)
         if brain._compact_thread is not None and brain._compact_thread.is_alive():
             brain._compact_thread.join(30)
     except Exception as e:   # 一个任务出错不能让整批停下
