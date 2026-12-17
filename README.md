@@ -83,13 +83,13 @@ cd assistant
 
 - `assistant/` — entry points and config at the top (`server.py` — WebSocket on 127.0.0.1 with a token, protocol documented
   at the top; `cli.py`; `config.py`; `pyproject.toml`), everything else grouped into packages:
-  - `core/` — brain/tool loop (`brain.py`), tool definitions (`tools.py`), tool execution and risk checks (`executor.py`),
+  - `core/` — brain/tool loop (`brain.py`), conversation history and compaction (`history.py`), tool definitions (`tools.py`), tool execution and risk checks (`executor.py`),
     shell sandbox (`sandbox.py`), say-do consistency check (`saydo.py`), long-task progress (`job.py`), spend tracking (`budget.py`)
   - `mind/` — memory (`memory.py`, `recall.py`, `consolidate.py`), her own state and mood (`state.py`), proactive behaviour
     (`proactive.py`), daily report of what she did on her own (`report.py`), encrypted off-site backup (`offsite.py`)
   - `perception/` — presence, ambient senses, screenshots with a window blocklist
   - `hands/` — keyboard/mouse/windows (`computer.py`), accessibility tree (`ui.py`), her own Chrome (`browser.py`)
-  - `speech/` — TTS, microphone, STT; `channels/` — Telegram; `skills/` — scheduled tasks, ledger, tables, saved scripts
+  - `speech/` — TTS (`voice.py`), microphone and STT (`listen.py`), the server's voice thread (`session.py`); `channels/` — Telegram; `skills/` — scheduled tasks, ledger, tables, saved scripts
   - `dev/` — offline tests, evals, mic/STT tools
   - `prompts/abilities.md` and `persona.md` — how she works and who she is
 - `avatar/app/` — Electron avatar window.
