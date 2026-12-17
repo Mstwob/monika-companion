@@ -14,7 +14,7 @@ import wave
 
 import numpy as np
 
-from config import BT_MIC_VOLUME, END_SILENCE, FRAME, GROQ_MODEL, MIC_SOURCE, MIC_VOLUME, RATE, RUNTIME, WHISPER_MODEL
+from config import BT_MIC_VOLUME, END_MAX, END_SILENCE, FRAME, GROQ_MODEL, MIC_SOURCE, MIC_VOLUME, RATE, RUNTIME, WHISPER_MODEL
 from speech import voice
 
 WAKE_RE = re.compile(
@@ -124,6 +124,8 @@ class Mic:
         self.cut = False
         recent, rms_sum, fired = [], 0.0, on_speech is None
         pause_frames = max(1, round(SPEC_PAUSE / (FRAME / RATE)))
+        end_frames, max_frames = END_SILENCE / (FRAME / RATE), END_MAX / (FRAME / RATE)
+        verdict = getattr(self, "end_verdict", None)  # 这次停顿判出来的"说完了没有"（speech/turn.py）：True / False / None
         t0 = time.time()
         while True:
             f = self.frame()
@@ -149,7 +151,8 @@ class Mic:
                     if sum(recent) >= speech_frames:
                         fired = True
                         on_speech()
-                if silent > END_SILENCE / (FRAME / RATE):  # 停了这么久算说完
+                said = verdict() if verdict and silent >= pause_frames else None
+                if said is True or silent > (max_frames if said is False else end_frames):  # 判出说完了；或者停了这么久
                     break
                 if len(speech) * FRAME / RATE > max_len:
                     self.cut = True

@@ -485,6 +485,7 @@ class Speaker:
         self.pending = 0          # 当前代号里还没播完的句子数（stop 时清零，旧句子不再计数）
         self.sounding = False     # 这会儿扬声器/耳机里正在出她的声音
         self.sound_end = 0.0      # 上一句放完的时刻
+        self.hold_until = 0.0     # 这之前先别出声（对方可能话还没说完，speech/turn.py）；stop() 时清零
         self.cond = threading.Condition()
         self.proc: subprocess.Popen | None = None
         self.synth_q: queue.Queue = queue.Queue()
@@ -504,6 +505,7 @@ class Speaker:
         with self.cond:
             self.gen += 1
             self.pending = 0
+            self.hold_until = 0.0
             if self.proc and self.proc.poll() is None:
                 self.proc.kill()
             self.cond.notify_all()
@@ -617,6 +619,8 @@ class Speaker:
     def _play_loop(self) -> None:
         while True:
             gen, path, text = self.play_q.get()
+            while time.time() < self.hold_until and gen == self.gen:  # 对方可能话还没说完：先等等
+                time.sleep(0.05)
             if isinstance(path, queue.Queue):   # 流式的句子
                 try:
                     self._play_stream(gen, path, text)

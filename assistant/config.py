@@ -53,6 +53,11 @@ FRAME = 480  # 30ms
 # 她说完话后多久之内不用再喊唤醒词就能接话（她主动说话、提醒之后也算）。太长的话旁人说话、电视声也会被当成对她说的
 # 一句话说完后停多久算说完（秒）。0.8 时说话中间想一下就被切成两句分别发出去；太长她开口就慢。
 END_SILENCE = float(os.environ.get("MONIKA_END_SILENCE", "1.2"))
+# 按意思判断说完没有（speech/turn.py）：停顿时问 Haiku 这句说完了没有，说完了马上接话，没说完最多等 END_MAX 秒。0 = 只看停顿
+SMART_END = os.environ.get("MONIKA_SMART_END", "1") != "0"
+END_MAX = float(os.environ.get("MONIKA_END_MAX", "3.0"))
+# 话交给她以后 Haiku 才判出"没说完"：她先别出声这么多秒；对方在这段时间里接着说，就把两段合成一句重新交给她
+MERGE_WAIT = float(os.environ.get("MONIKA_MERGE_WAIT", "2.0"))
 # 她说话时能不能直接开口打断：auto = 开了回声消除、或者声音从耳机出（麦克风听不到她自己）时可以；1 = 总是；0 = 不行
 BARGE_IN = os.environ.get("MONIKA_BARGE_IN", "auto")
 FOLLOWUP_SECONDS = int(os.environ.get("MONIKA_FOLLOW_SECONDS", "15"))

@@ -320,6 +320,7 @@ class Brain(History):
         self.tools = self.base_tools + [WEB_SEARCH_TOOL]
         self.cost_in = self.cost_out = 0
         self.cancel = threading.Event()
+        self.last_turn: dict | None = None  # 上一轮在 messages 里从哪开始、做没做事、说没说话、是不是被打断的（withdraw_last 用）
         self.last_error = ""  # 这一轮调 Claude 出错的原因（没出错是空串）
         self.earlier = ""     # 这次对话里已经裁掉的部分的摘要（上下文压缩），上下文清空时一起清
         self._gen = 0         # 上下文每清空一次加一：清空前起的压缩线程回来晚了，结果不要
@@ -415,6 +416,17 @@ class Brain(History):
         blocks[-1] = {**blocks[-1], "cache_control": {"type": "ephemeral"}}
         return self.messages[:i] + [{"role": m["role"], "content": blocks}] + self.messages[i + 1:]
 
+    def withdraw_last(self) -> bool:
+        """对方一句话被切成了两段，前半段已经交给她、又被后半段打断：她还没开口、也没动手的话，
+        把那半轮从上下文里拿掉（下一句是合起来的整句）。拿掉了返回 True；她动过手就不动（做过的事得留着）。
+        她出没出声由语音那边看（session._continues）：生成了字但被"先别出声"压着没念出来，也收回。"""
+        lt = getattr(self, "last_turn", None)
+        self.last_turn = None
+        if not lt or not lt["cut"] or lt["acted"] or not 0 <= lt["start"] < len(self.messages):
+            return False
+        del self.messages[lt["start"]:]
+        return True
+
     def _interrupted(self, said: str) -> str:
         """被打断：把已经说出口的部分留在历史里，让她知道自己没说完。"""
         note = (said.strip() + "……" if said.strip() else "") + "（被打断了）"
@@ -426,6 +438,7 @@ class Brain(History):
         """对方说一句（或定时任务、她自己想开口、自己找事做），她回一句。做法在 _ask；这里只在一轮结束时记一条 turn：
         什么轮、说了什么、用了哪些工具、哪些没成、出没出错、花了多少——自主行为日报（mind/report.py）就看这个。"""
         t0, usd0, self._turn_tools = time.time(), budget.today()["total"], []
+        self.last_turn = None
         via = kind if kind != "user" else "voice" if via == "voice" else "phone" if channel == "phone" else "typed"  # 这一轮的来源（memory.TURNS）
         final = self._ask(text, kind, images, via, channel, voice_reply)
         audit("turn", turn=kind, via=via, text=str(text)[:160], reply=(final or "")[:240],
@@ -704,7 +717,11 @@ class Brain(History):
             return ""
         if t.start < len(self.messages):  # 这一轮的背景用完就拿掉：历史里只留原话（下一轮的缓存标记打在这之前，不影响命中）
             self.messages[t.start] = strip_context(self.messages[t.start])
+        n_turn = len(self.messages) - t.start
         self._trim_history()
+        # 被打断、什么都没说也没做的那轮，下一句可能要把它收回（withdraw_last）；裁过历史，位置从末尾倒着算
+        self.last_turn = {"start": len(self.messages) - n_turn, "acted": bool(self._turn_tools), "said": bool(t.said.strip()),
+                          "cut": self.cancel.is_set()} if n_turn > 0 else None
         d = budget.today()
         self.emit("usage", input=self.cost_in, output=self.cost_out, today=round(d["total"], 4),
                   today_task=round(d["task"], 4), today_tts=round(d.get("tts", 0.0), 4), limit=budget.DAILY_BUDGET)

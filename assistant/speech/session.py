@@ -10,8 +10,8 @@ from concurrent.futures import Future
 
 import numpy as np
 
-from speech import listen, voice
-from config import AUTO_FOLLOW, BARGE_IN, END_SILENCE, FOLLOWUP_SECONDS, RUNTIME, WAKE_MAX_LEN, WAKE_UPLOADS, WAKE_WORD
+from speech import listen, turn, voice
+from config import AUTO_FOLLOW, BARGE_IN, END_MAX, END_SILENCE, FOLLOWUP_SECONDS, MERGE_WAIT, RUNTIME, WAKE_MAX_LEN, WAKE_UPLOADS, WAKE_WORD
 
 
 class VoiceSession:
@@ -66,10 +66,37 @@ class VoiceSession:
             if len(text.strip("。，！？!?,. \n")) < 2:
                 continue  # 杂音、只识别出"嗯""好"一个字
             print(f"[插话] 她在{'想' if self.ui_state == 'thinking' else '做事'}时听到：{text}")
+            if self._continues(time.time() - len(audio) / 16000):
+                self._merge_prev = self.handed["cmd"]  # 是刚才那句的后半段：下一句交出去时合成整句
+                print(f"[接着说] 接在「{self._merge_prev}」后面")
             if not fut.done():
                 self.interrupt("voice")
             return text
         return None
+
+    def _continues(self, t_start: float) -> bool:
+        """刚听到的这句是不是上一句的后半段：Haiku 判了上一句没说完、对方在 MERGE_WAIT 秒内接着开口、
+        她还没出声也没动手（动了手的那轮得留着，后半段就当新的一句）。"""
+        h = getattr(self, "handed", None)
+        if not h or not h.get("box") or h["box"].get("end") is not False or t_start > h["t"] + MERGE_WAIT:
+            return False
+        if self.speaker is not None and self.speaker.sounded_since(h["t"]):
+            return False
+        return not getattr(self.brain, "_turn_tools", None)
+
+    def _hold_if_unfinished(self, box: dict | None, fut: Future, t0: float) -> None:
+        """Haiku 晚一点才判出这句"没说完"（话已经交给她了）：她先别出声，留 MERGE_WAIT 秒给对方接着说。"""
+        if box is None or self.speaker is None:
+            return
+
+        def run():
+            for _ in range(60):
+                if "end" in box or fut.done():
+                    break
+                time.sleep(0.05)
+            if box.get("end") is False and not fut.done():
+                self.speaker.hold_until = t0 + MERGE_WAIT
+        threading.Thread(target=run, daemon=True, name="turn-hold").start()
 
     def _echo_risk(self, audio) -> bool:
         """没有回声消除时，这段录音录的时候她在出声：录到的可能是她自己。"""
@@ -147,7 +174,7 @@ class VoiceSession:
                 continue
             cmd = self._command(mic, *heard)
             if cmd:
-                pending = self._hand_over(mic, cmd, heard[-1])
+                pending = self._hand_over(mic, cmd, heard[-1], heard[2])
 
     def _open_mic(self):
         """（重新）开麦克风和回声消除，校准底噪。"""
@@ -188,16 +215,20 @@ class VoiceSession:
             def run():
                 try:
                     text = listen.transcribe(sofar, wake=wake)
+                    said = listen.strip_wake(text) if wake and text else text  # 叫她的那句去掉名字；没叫她就不判
+                    if said and spec["cur"] is box:
+                        turn.judge_later(box, self.brain.client, said, turn.last_reply(self.brain.messages))
                     if wake and text and listen.strip_wake(text) is not None:
                         box["cloud"] = listen.transcribe(sofar)  # 叫到她了：指令内容接着用 Groq 认，不等
                     box["text"] = text
                 except Exception as e:
                     box["err"] = e
             box["th"] = threading.Thread(target=run, daemon=True, name="stt-early")
+            spec["cur"] = box  # 先放好再开线程：线程里要认出自己还是不是"这次停顿"的那个
             box["th"].start()
-            spec["cur"] = box
 
         mic.on_pause = on_pause
+        mic.end_verdict = lambda: (spec["cur"] or {}).get("end") if spec["on"] else None
         mic.on_voice = lambda: (voice.warm(), self.brain.warm())  # 对方一开口就把识别、朗读、Claude 的连接备好
         return spec
 
@@ -249,7 +280,7 @@ class VoiceSession:
             return given, None
         # 提前识别的结果能不能用：识别的就是这段话（之后只多了结尾的静音）、唤醒/免唤醒的方式也没变
         if early and not (early["wake"] == (not in_follow) and not cut
-                          and 0 <= len(audio) - early["n"] <= int((END_SILENCE + 0.3) * 16000)):
+                          and 0 <= len(audio) - early["n"] <= int((max(END_SILENCE, END_MAX) + 0.3) * 16000)):
             early = None
         if early:
             early["th"].join(25)
@@ -308,12 +339,19 @@ class VoiceSession:
         print(f"[耗时] 识别 {time.time() - t_heard:.1f} 秒")
         return cmd
 
-    def _hand_over(self, mic, cmd: str, t_heard: float):
-        """交给她这一轮；唤醒词模式下这轮进行中接着听插话。返回插话录下的那句（没有就是 None）。"""
+    def _hand_over(self, mic, cmd: str, t_heard: float, box: dict | None = None):
+        """交给她这一轮；唤醒词模式下这轮进行中接着听插话。返回插话录下的那句（没有就是 None）。
+        box：这句提前识别的结果，里面有 Haiku 判的"说完没有"（speech/turn.py）。
+        上一句被判没说完、这句是它的后半段（_continues）：合成整句交出去，那半轮由 brain.withdraw_last 收回。"""
         self.t_heard = t_heard
         if not WAKE_WORD:
             self.follow_until = 0.0  # 按一次快捷键说一句：这句收到了，她答完不接着听（要再说就再按）
-        fut = self.submit(cmd, "voice")
+        prev, self._merge_prev = getattr(self, "_merge_prev", None), None
+        if prev:
+            cmd = prev.rstrip("。.！!？? ") + "，" + cmd
+        self.handed = {"cmd": cmd, "t": time.time(), "box": None if prev else box}
+        fut = self.submit(cmd, "voice", **({"merge": True} if prev else {}))
+        self._hold_if_unfinished(self.handed["box"], fut, self.handed["t"])
         if WAKE_WORD:
             pending = self._listen_during(fut)
         else:

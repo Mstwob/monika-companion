@@ -15,6 +15,7 @@ from core import executor as EX
 from speech import voice as V
 from speech import listen as L
 from speech import session as SV
+from speech import turn as TN
 
 tmp = Path(tempfile.mkdtemp(prefix="monika-test-"))  # 不碰真实的 memory/ 和 sessions/
 V.ENGINE_FILE, V.ENGINE = tmp / "tts_engine", V.TTS_ENGINE  # 不受形象窗口上选的朗读引擎影响
@@ -1161,6 +1162,89 @@ results.append(ok(heard(speechy)[0] and not heard(clicks)[0] and not heard(cough
 _tm = _np.arange(16000 * 12) / 16000
 f_music, m_music = heard(4000 * _np.sin(2 * _np.pi * 220 * _tm), max_len=10.0)
 results.append(ok(m_music.cut and m_music.noise > 1000 and not heard(speechy)[1].cut, "一直响着没停顿的声音标成截断，并把底噪抬上去"))
+
+# ---- 18b) 按意思判断说完没有（speech/turn.py）：停顿时问 Haiku，说完了马上结束，没说完多等一会儿
+def mic_with(sig, tail_sec, verdict):
+    mc = object.__new__(L.Mic); mc.cut, mc.noise, mc.target = False, 200.0, None
+    data = _np.concatenate([_np.zeros(8000, _np.int16), sig.astype(_np.int16), _np.zeros(int(16000 * tail_sec), _np.int16)]).tobytes()
+    mc.proc = NS(stdout=_io.BytesIO(data)); mc.end_verdict = verdict
+    return mc
+_one = speechy[:16000]
+_len = lambda v: len(mic_with(_one, 4, v).listen(wait=3)) / 16000
+_t_none, _t_yes, _t_no = _len(lambda: None), _len(lambda: True), _len(lambda: False)
+results.append(ok(_t_yes < _t_none - 0.6 and abs(_t_none - _t_yes - (L.END_SILENCE - L.SPEC_PAUSE)) < 0.1 and abs(_t_no - _t_none - (L.END_MAX - L.END_SILENCE)) < 0.1,
+                  f"判出说完了就马上结束（{_t_yes:.1f}s），没说完多等到 END_MAX（{_t_no:.1f}s），判不出照旧（{_t_none:.1f}s）"))
+_fk = lambda out: Fake([resp([text(out)], "end_turn")])
+results.append(ok(TN.finished(_fk("完"), "帮我开一下灯") is True and TN.finished(_fk("没"), "我想那个") is False
+                  and TN.finished(NS(messages=NS(create=lambda **k: 1 / 0)), "嗯") is None and TN.finished(_fk("完"), "  ") is None,
+                  "Haiku 回「完」算说完、「没」算没说完；出错、空话判不了"))
+_fc = _fk("完"); TN.finished(_fc, "火锅", "你晚上想吃什么呀？")
+results.append(ok("你晚上想吃什么呀？" in _fc.seen[0]["messages"][0]["content"] and _fc.seen[0]["model"] == TN.MODEL and _fc.seen[0]["max_tokens"] <= 8
+                  and TN.last_reply([{"role": "assistant", "content": [text("你晚上想吃什么呀？")]}, {"role": "user", "content": "火锅"}]) == "你晚上想吃什么呀？",
+                  "判断时带上她刚说的最后一句（「火锅」这种回答才判得对），用小模型、只回一个字"))
+_old_sm = TN.SMART_END; TN.SMART_END = False
+results.append(ok(TN.finished(_fk("完"), "帮我开灯") is None, "MONIKA_SMART_END=0：不问 Haiku，只看停顿"))
+TN.SMART_END = _old_sm
+tm = S.Monika(brain=B.Brain(client=Fake([])), speaker=FakeSpeaker()); tm.emit = lambda t, **d: None
+import time as _clock
+tm.follow_until, tm.busy = _clock.time() + 60, False
+_old_tr, _old_fin = L.transcribe, TN.finished
+L.transcribe, TN.finished = (lambda a, wake=False: "我想买那个"), (lambda c, t, b="": t == "我想买那个" and False)
+_mic = NS(); _spec = tm._early_stt(_mic); _spec["on"] = True
+_mic.on_pause(_np.zeros(16000, _np.float32)); _spec["cur"]["th"].join(2)
+for _ in range(50):
+    if "end" in _spec["cur"]: break
+    _clock.sleep(0.02)
+_v_on = _mic.end_verdict(); _spec["on"] = False
+results.append(ok(_v_on is False and _mic.end_verdict() is None and _spec["cur"]["text"] == "我想买那个",
+                  "停顿时先识别，识别出的文字接着判说完没有，结果交给麦克风；这次 listen 结束后不再用"))
+L.transcribe, TN.finished = _old_tr, _old_fin
+
+# ---- 18c) 话交出去以后才判出"没说完"：她先别出声；对方接着说就合成整句，前半句那轮收回
+class _CutFake(Fake):
+    def create(self, **kw):
+        wb2.interrupt(); return super().create(**kw)
+wb2 = B.Brain(client=Fake([resp([text("好呀。")], "end_turn")]))
+wb2.ask("今天好累")
+_n_before = len(wb2.messages)
+wb2.client = _CutFake([resp([text("要我帮你")], "end_turn")])
+wb2.ask("我想买那个")
+_cut_ok = wb2.last_turn and wb2.last_turn["cut"] and not wb2.last_turn["acted"]  # 生成了「要我帮你」但没念出来，也收回
+results.append(ok(_cut_ok and wb2.withdraw_last() and len(wb2.messages) == _n_before and not wb2.withdraw_last(),
+                  "被后半句打断、没说没做的那半轮能整个收回（只收一次）"))
+wb2.last_turn = {"start": _n_before, "cut": True, "acted": True, "said": False}
+_n_now = len(wb2.messages)
+results.append(ok(not wb2.withdraw_last() and len(wb2.messages) == _n_now, "已经动过手的那轮不收回（做过的事得留在记录里）"))
+tm.speaker = FakeSpeaker(); tm.speaker.sounded_since = lambda t: False
+tm.brain._turn_tools = []
+_now = _clock.time()
+tm.handed = {"cmd": "我想买那个。", "t": _now, "box": {"end": False}}
+_c1 = tm._continues(_now + 1.0)
+_c2 = tm._continues(_now + SV.MERGE_WAIT + 0.5)
+tm.handed["box"] = {"end": True}; _c3 = tm._continues(_now + 1.0)
+tm.handed["box"] = {"end": False}; tm.brain._turn_tools = [["click", False]]; _c4 = tm._continues(_now + 1.0)
+tm.brain._turn_tools = []; tm.speaker.sounded_since = lambda t: True; _c5 = tm._continues(_now + 1.0)
+results.append(ok(_c1 and not _c2 and not _c3 and not _c4 and not _c5,
+                  "接着说才合并：判了没说完、几秒内开口、她还没出声也没动手；否则当新的一句"))
+_subs = []
+from concurrent.futures import Future as _Fut
+def _fake_submit(text, origin, **k):
+    f = _Fut(); f.set_result(""); _subs.append((text, origin, k)); return f
+tm.submit, tm._merge_prev = _fake_submit, "我想买那个。"
+tm._hand_over(NS(start=lambda: None, stop=lambda: None), "就是上次那个耳机", _now, {"end": True})
+results.append(ok(_subs[-1] == ("我想买那个，就是上次那个耳机", "voice", {"merge": True}) and tm._merge_prev is None
+                  and tm.handed["box"] is None, "后半句交出去时和前半句合成整句，标明要收回前半句那轮"))
+tm.speaker.hold_until = 0.0
+_pf = _Fut(); _bx = {}
+tm._hold_if_unfinished(_bx, _pf, _now); _bx["end"] = False
+for _ in range(40):
+    if tm.speaker.hold_until: break
+    _clock.sleep(0.02)
+_hold = tm.speaker.hold_until
+tm.speaker.hold_until = 0.0; _bx2 = {"end": True}
+tm._hold_if_unfinished(_bx2, _pf, _now); _clock.sleep(0.15)
+results.append(ok(abs(_hold - (_now + SV.MERGE_WAIT)) < 0.01 and tm.speaker.hold_until == 0.0, "判出没说完：她先别出声，留几秒给对方接着说；说完了就不等"))
+_pf.set_result("")
 
 # ---- 19) 关于她自己的记忆（me）
 results.append(ok(memory.write("likes-rainy-days", "Monika 喜欢下雨天", "me", "我说过喜欢下雨天，喜欢听雨声").startswith("已新增")

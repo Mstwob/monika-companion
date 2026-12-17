@@ -111,6 +111,7 @@ class Said(str):
     voice: bool = False
     together: bool = False
     phone: bool = False
+    merge: bool = False  # 前半句已经交给她又被打断了：这句是合起来的整句，先把那半轮收回（brain.withdraw_last）
 
 
 # 手机那轮不往电脑窗口推的事件：只有确认（确认发到手机上点，不在电脑上弹）。
@@ -327,16 +328,16 @@ class Monika(VoiceSession):
 
     # ------------------------------------------------------------ 一轮对话（工作线程里串行跑）
     def submit(self, text: str, origin: str, images: list | None = None, voice: bool = False, together: bool = False,
-               phone: bool = False) -> Future:
+               phone: bool = False, merge: bool = False) -> Future:
         """images：对方发来的图片（jpeg 字节），挂在这句话上一起交给她（队列里还是一个字符串，别处不用改）。
         voice：对方在手机上发的是语音消息，回答也念成语音发回去（reply 事件带 voice=True）。"""
         fut: Future = Future()
         if origin not in ("task", "proactive", "self") and self.busy and self.origin == "self":
             self.brain.interrupt()  # 对方回来说话了：她自己在做的事先放下（想做的事还记着，下次接着做）
-        if images or voice or together or phone:
+        if images or voice or together or phone or merge:
             text = Said(text)
             text.images = list(images) if images else None
-            text.voice, text.together, text.phone = voice, together, phone
+            text.voice, text.together, text.phone, text.merge = voice, together, phone, merge
         self.turns.put((text, origin, fut))
         return fut
 
@@ -384,6 +385,8 @@ class Monika(VoiceSession):
                     fut.set_result(reply)
                     continue
                 said = (f"（图片×{len(text.images)}）" if getattr(text, "images", None) else "") + text
+                if getattr(text, "merge", False) and self.brain.withdraw_last():
+                    print(f"[接着说] 前半句那轮收回了，整句重新交给她：{text}")
                 if origin != "task":  # 定时任务那轮等她决定开口了才显示
                     self.emit("user", text=said, origin=origin)
                 heard = origin == "voice" or getattr(text, "voice", False)  # 说出来的话（电脑上的语音、手机上的语音消息）：识别可能有错
