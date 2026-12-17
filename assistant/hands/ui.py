@@ -6,7 +6,7 @@
 - 不抢焦点、不动鼠标：按按钮、填输入框是让程序自己执行那个动作，对方在别的窗口里干活不受影响。
   只有程序不肯自己执行时才退回"把鼠标移过去点一下 / 往窗口里打字"。
 - 真正干活的是 ui_helper.py，用系统的 python 起（venv 里没有 gi 这个库），这里通过一行一个 JSON 和它说话。
-- 哪些程序读得到（2026-12-13 实测）：GTK、Qt 程序开着无障碍开关就行（开关本模块自己开，只在本次登录有效）；
+- 哪些程序读得到：GTK、Qt 程序开着无障碍开关就行（开关本模块自己开，只在本次登录有效）；
   Chrome、Electron 程序（Claude 桌面端、VS Code…）要带 `--force-renderer-accessibility` 启动才报网页里的内容，不带只有一个空壳；
   终端（kitty）、游戏、画布不报。读不到的时候会直说，让她改用 look_screen。
 - 安全：黑名单窗口不读不碰；密码框不读内容、不输入；她自己的形象窗口不碰；点"发送/提交/付款/删除"这类按钮代码强制确认。
@@ -161,7 +161,7 @@ def tool(args: dict, confirm=None, cancel=None, extra: dict | None = None) -> st
         return _read(w)
     if computer.NO_INPUT_RE.search(w.get("class") or "") or computer.NO_INPUT_RE.search(w.get("initialClass") or ""):
         raise computer.Refused("那是我自己的窗口，不能去点它或往里面输入。")
-    # 锁屏时照样能按按钮、填字：无障碍接口直接让程序执行，不经过屏幕和键鼠（2026-12-14 锁着屏实测 GTK、Qt 都行）。
+    # 锁屏时照样能按按钮、填字：无障碍接口直接让程序执行，不经过屏幕和键鼠（锁着屏实测 GTK、Qt 都行）。
     # 只有退回真的鼠标键盘那几步（程序不肯直接执行、要按回车）锁屏时做不了。
     locked = computer.screen_locked()
     info = ask(cmd="act", id=args.get("id"), dry=True)

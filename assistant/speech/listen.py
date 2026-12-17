@@ -1,5 +1,5 @@
 """听：麦克风（pw-record + 能量 VAD）、唤醒词、语音确认、转文字（Groq / 本地 Whisper）。
-从 voice.py 拆出来（2026-12-17），voice.py 只管朗读。
+从 voice.py 拆出来，voice.py 只管朗读。
 
 测试要换掉这里的东西（Mic、transcribe、pick_mic……）时改 listen 上的，改 voice 上的不起作用。
 """

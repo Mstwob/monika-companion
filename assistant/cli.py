@@ -30,12 +30,93 @@ async def stop_once(port: int, kind: str = "stop") -> None:
         pass
 
 
+TOOL_ICONS = {"run_shell": "$", "type_text": "⌨️", "web_search": "🔍", "look_screen": "👀 看屏幕", "list_windows": "🪟 看窗口列表",
+              "click": "🖱️", "scroll": "🖱️ 滚动", "press_keys": "⌨️ 按键", "window": "🪟", "schedule_task": "⏰ 设任务", "list_tasks": "⏰ 看任务",
+              "cancel_task": "⏰ 取消任务", "ledger": "💰 账本", "table": "📋 记录表", "script": "📜 脚本"}
+
+
+class View:
+    """把服务推来的事件打印成终端里的一行行字。流式的回答边收边打在同一行。"""
+
+    def __init__(self):
+        self.confirms: list[str] = []  # 等回答的确认 id，先来先答
+        self.streaming = False         # 正在流式打印一行
+        self.streamed = False          # 这轮打印过流式片段
+
+    def out(self, line: str) -> None:
+        if self.streaming:  # 先把正在流式打印的那行收尾
+            print()
+            self.streaming = False
+        print(line, flush=True)
+
+    def show(self, ev: dict) -> None:
+        t = ev.get("type")
+        if t == "hello":
+            extra = ("（语音开着，可以插话打断）" if ev.get("barge_in") else "（语音开着）") if ev.get("voice") else ""
+            self.out(f"已连上 Monika{extra}。打字聊天，/stop 打断，空行退出。")
+        elif t == "user":
+            self.streamed = False
+            if ev.get("origin") == "voice":
+                self.out(f"🎤 {ev['text']}")
+            elif ev.get("origin") == "task":
+                self.out("⏰ 定时任务到了")
+        elif t == "budget":
+            self.out(f"💸 {ev['text']}")
+        elif t == "delta":
+            if not self.streaming:
+                print("Monika：", end="")
+                self.streaming = self.streamed = True
+            print(ev["text"], end="", flush=True)
+        elif t == "message_end":
+            if self.streaming:
+                print(flush=True)
+                self.streaming = False
+        elif t == "state" and ev["state"] == "speaking":
+            pass  # 边生成边说，单独一行"在说话"反而打断阅读
+        elif t == "state" and ev["state"] in STATE_TEXT:
+            self.out(STATE_TEXT[ev["state"]])
+        elif t == "interrupted":
+            self.out("（被打断了）")
+        elif t == "stopped":
+            self.out(f"（已打断{'：你插话了' if ev.get('by') == 'voice' else ''}）")
+        elif t == "tool":
+            self.out(f"{TOOL_ICONS.get(ev['name'], ev['name'])} {ev['detail']}")
+        elif t == "memory":
+            self.memory(ev)
+        elif t in ("confirm", "confirm_done"):
+            self.confirm(ev)
+        elif t == "reply" and ev.get("origin") == "proactive":
+            self.out(f"💭 Monika：{ev['text']}")  # 她自己想起来说的
+        elif t == "reply":
+            if not self.streamed and ev["text"]:  # 没收到流式片段（比如出错）才整段打印
+                self.out(f"Monika：{ev['text']}")
+        elif t == "error":
+            self.out(f"（出错：{ev['text']}）")
+
+    def memory(self, ev: dict) -> None:
+        if ev["action"] == "consolidate":
+            self.out(f"📔 整理了 {ev.get('name')} 的记忆：{ev.get('description')}")
+        elif ev["action"] == "search":
+            self.out(f"🔎 翻记忆：{ev.get('name')}")
+        elif ev["action"] != "read":
+            self.out(f"📝 {ev['action']} {ev.get('name')} {ev.get('description') or ''}".rstrip())
+
+    def confirm(self, ev: dict) -> None:
+        if ev["type"] == "confirm":
+            self.confirms.append(ev["id"])
+            self.out(f"⚠️ 要执行：{ev['description']}。确认? [y/N]")
+            return
+        if ev["id"] in self.confirms:
+            self.confirms.remove(ev["id"])
+        if ev.get("by") != "client":
+            self.out(f"（确认结束：{'同意' if ev['ok'] else '没执行'}，{ev.get('by')}）")
+
+
 async def main(port: int) -> None:
     if not TOKEN_FILE.exists():
         sys.exit(f"没有 {TOKEN_FILE}，先运行 python server.py")
     token = TOKEN_FILE.read_text().strip()
-    confirms: list[str] = []  # 等回答的确认 id，先来先答
-    stream = {"on": False, "any": False}  # on：正在流式打印一行；any：这轮打印过流式片段
+    view = View()
     quitting = False
     loop = asyncio.get_running_loop()
     lines: asyncio.Queue[str] = asyncio.Queue()
@@ -54,71 +135,10 @@ async def main(port: int) -> None:
         except aiohttp.ClientError as e:
             sys.exit(f"连不上 Monika 服务（{e}）。先运行 python server.py")
 
-        def out(line: str) -> None:
-            if stream["on"]:  # 先把正在流式打印的那行收尾
-                print()
-                stream["on"] = False
-            print(line, flush=True)
-
         async def receive():
             async for m in ws:
-                if m.type != aiohttp.WSMsgType.TEXT:
-                    continue
-                ev = m.json()
-                t = ev.get("type")
-                if t == "hello":
-                    extra = ("（语音开着，可以插话打断）" if ev.get("barge_in") else "（语音开着）") if ev.get("voice") else ""
-                    out(f"已连上 Monika{extra}。打字聊天，/stop 打断，空行退出。")
-                elif t == "user":
-                    stream["any"] = False
-                    if ev.get("origin") == "voice":
-                        out(f"🎤 {ev['text']}")
-                    elif ev.get("origin") == "task":
-                        out("⏰ 定时任务到了")
-                elif t == "budget":
-                    out(f"💸 {ev['text']}")
-                elif t == "delta":
-                    if not stream["on"]:
-                        print("Monika：", end="")
-                        stream["on"] = stream["any"] = True
-                    print(ev["text"], end="", flush=True)
-                elif t == "message_end":
-                    if stream["on"]:
-                        print(flush=True)
-                        stream["on"] = False
-                elif t == "state" and ev["state"] == "speaking":
-                    pass  # 边生成边说，单独一行"在说话"反而打断阅读
-                elif t == "state" and ev["state"] in STATE_TEXT:
-                    out(STATE_TEXT[ev["state"]])
-                elif t == "interrupted":
-                    out("（被打断了）")
-                elif t == "stopped":
-                    out(f"（已打断{'：你插话了' if ev.get('by') == 'voice' else ''}）")
-                elif t == "tool":
-                    icon = {"run_shell": "$", "type_text": "⌨️", "web_search": "🔍", "look_screen": "👀 看屏幕", "list_windows": "🪟 看窗口列表",
-                            "click": "🖱️", "scroll": "🖱️ 滚动", "press_keys": "⌨️ 按键", "window": "🪟", "schedule_task": "⏰ 设任务", "list_tasks": "⏰ 看任务", "cancel_task": "⏰ 取消任务", "ledger": "💰 账本", "table": "📋 记录表", "script": "📜 脚本"}.get(ev["name"], ev["name"])
-                    out(f"{icon} {ev['detail']}")
-                elif t == "memory" and ev["action"] == "consolidate":
-                    out(f"📔 整理了 {ev.get('name')} 的记忆：{ev.get('description')}")
-                elif t == "memory" and ev["action"] == "search":
-                    out(f"🔎 翻记忆：{ev.get('name')}")
-                elif t == "memory" and ev["action"] != "read":
-                    out(f"📝 {ev['action']} {ev.get('name')} {ev.get('description') or ''}".rstrip())
-                elif t == "confirm":
-                    confirms.append(ev["id"])
-                    out(f"⚠️ 要执行：{ev['description']}。确认? [y/N]")
-                elif t == "confirm_done":
-                    if ev["id"] in confirms:
-                        confirms.remove(ev["id"])
-                    if ev.get("by") != "client":
-                        out(f"（确认结束：{'同意' if ev['ok'] else '没执行'}，{ev.get('by')}）")
-                elif t == "reply" and ev.get("origin") == "proactive":
-                    out(f"💭 Monika：{ev['text']}")  # 她自己想起来说的
-                elif t == "reply":
-                    if not stream["any"] and ev["text"]:  # 没收到流式片段（比如出错）才整段打印
-                        out(f"Monika：{ev['text']}")
-                elif t == "error":
-                    out(f"（出错：{ev['text']}）")
+                if m.type == aiohttp.WSMsgType.TEXT:
+                    view.show(m.json())
             if not quitting:
                 print("Monika 服务断开了。")
 
@@ -138,8 +158,8 @@ async def main(port: int) -> None:
                 line = line.strip()
                 if line == "/stop":
                     await ws.send_json({"type": "stop"})
-                elif confirms:
-                    await ws.send_json({"type": "confirm", "id": confirms.pop(0), "ok": line.lower() in ("y", "yes")})
+                elif view.confirms:
+                    await ws.send_json({"type": "confirm", "id": view.confirms.pop(0), "ok": line.lower() in ("y", "yes")})
                 else:
                     await ws.send_json({"type": "say", "text": line})
         finally:

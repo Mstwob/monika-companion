@@ -40,7 +40,7 @@ TTS_SPEED = float(os.environ.get("MONIKA_TTS_SPEED", "1.0"))      # 0.5–2
 TTS_EMOTION = os.environ.get("MONIKA_TTS_EMOTION", "")            # 可选：happy / sad / calm / whisper 等，空 = 让模型自己定
 # 麦克风音量：这台机器的数字麦克风开到 100% 录到的几乎全是电路噪声，25% 左右才听得清人声。
 # 别的程序（浏览器的自动增益等）会把它调回去，所以语音模式每次启动都设一次。0 = 不管。
-# 回声消除默认关（2026-12-12）：它的降噪把人声压得很低，这台机器上经它处理后喊她常常没反应、指令听不全；
+# 回声消除默认关：它的降噪把人声压得很低，这台机器上经它处理后喊她常常没反应、指令听不全；
 # 直接听原始麦克风时实测 6 句的错字率是 1–2%。代价：她说话时不能用语音插话打断（cli /stop 和快捷键仍可以）。
 # 戴耳机时可以设 MONIKA_ECHO_CANCEL=1 再试。
 ECHO_CANCEL = os.environ.get("MONIKA_ECHO_CANCEL", "0") == "1"

@@ -1,5 +1,5 @@
 """服务的语音线程：等对方说话（快捷键 / 唤醒词 / 免唤醒窗口）、提前识别、插话打断、念出来问确认。
-从 server.py 拆出来（2026-12-17）：`Monika` 继承 `VoiceSession`，这里的方法照旧用 self.emit / self.submit / self.interrupt 这些。
+从 server.py 拆出来：`Monika` 继承 `VoiceSession`，这里的方法照旧用 self.emit / self.submit / self.interrupt 这些。
 
 测试要换掉 WAKE_WORD、AUTO_FOLLOW、time 这些时改 session 上的，改 server 上的不起作用。
 """

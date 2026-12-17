@@ -9,6 +9,7 @@ sys.path.insert(0, str(ASSIST))
 os.environ.setdefault("ANTHROPIC_API_KEY", "sk-ant-fake")
 from mind import memory
 from core import brain as B
+from core import history as H
 _nostamp = lambda c: B.STAMP_RE.sub("", c)  # 去掉程序加在对方每句话前面的时间
 from core import executor as EX
 from speech import voice as V
@@ -31,7 +32,7 @@ CS.WATERMARK = tmp / "consolidated_until"
 CS.REFLECTED, CS.DEEP = tmp / "reflected_on", False  # 反思和周月摘要最后单独测（假 client 的回答是按脚本数好的）
 from mind import recall as RC
 RC.DB, RC.EMBED = tmp / "recall.db", False   # 向量缓存写临时目录；测试里不加载真的向量模型
-B.EARLIER_FILE = tmp / "earlier.json"
+H.EARLIER_FILE = tmp / "earlier.json"
 from core import job as JB
 from hands import browser as BW
 from skills import claude_log as CL
@@ -53,7 +54,7 @@ SE.IRQ_FILE = tmp / "no-interrupts"  # 不读真的键盘中断（测试跑着�
 SE._media = SE._audio = SE._battery = lambda: ""  # 不读真的播放器、声卡、电池；感知的用例自己设
 ok = lambda c, m: print(("PASS " if c else "FAIL ") + m) or c
 results = []
-B.COMPACT = False  # 上下文压缩会另起线程调 client；最后单独测
+H.COMPACT = False  # 上下文压缩会另起线程调 client；最后单独测
 B.CONTEXT_IDLE_RESET = 0  # 默认不清空上下文；个别用例自己设
 B.REPLAN = False  # 前面这些用例一问一答地喂假回答；“先想再动手”在最后单独测
 
@@ -148,10 +149,10 @@ hb = B.Brain(client=Fake([resp([call(f"h{i}", "list_tasks", {})], "tool_use") fo
 hb.ask("帮我做件要很多步的事")
 results.append(ok(len(hb.messages) == 26 and _nostamp(hb.messages[0]["content"]) == "帮我做件要很多步的事" and hb.messages[-1]["role"] == "assistant",
                   "超过 20 条的一轮整轮留着（以前会被裁成 0 条）"))
-B.HISTORY_MAX, old_hmax = 20, B.HISTORY_MAX
+H.HISTORY_MAX, old_hmax = 20, H.HISTORY_MAX
 hb.client = Fake([resp([text("嗯")], "end_turn")])
 hb.ask("接着刚才的")
-B.HISTORY_MAX = old_hmax
+H.HISTORY_MAX = old_hmax
 results.append(ok(_nostamp(hb.messages[0]["content"]) == "接着刚才的" and len(hb.messages) == 2, "下一轮结束后再把最早的那轮裁掉"))
 _stamp_ok = __import__("re").match(r"^（\d\d-\d\d \d\d:\d\d）接着刚才的$", hb.messages[0]["content"]) is not None
 B.MAX_STEPS, old_steps = 3, B.MAX_STEPS
@@ -172,7 +173,7 @@ results.append(ok(s0 == s1, "工具循环中写记忆后 system 仍不变"))
 brain.client = Fake([resp([text("嗯")], "end_turn")])
 brain.ask("然后呢")
 sent = brain.client.seen[0]["messages"]
-types = [B._btype(b) for m in sent if m["role"] == "assistant" and not isinstance(m["content"], str) for b in m["content"]]
+types = [H._btype(b) for m in sent if m["role"] == "assistant" and not isinstance(m["content"], str) for b in m["content"]]
 results.append(ok("thinking" not in types, "新一轮发送前去掉了旧 thinking 块"))
 
 # 5) 出错时整轮回滚（不留没配对的 tool_use）
@@ -560,7 +561,7 @@ for hm in ((2, 0), (2, 1), (2, 6), (2, 30), (3, 30)):
     except ConnectionError: pass
 results.append(ok(Down.n == 4 and CS._read_watermark() == f"{day}T23:30:00", "整理时没网：越等越久地重试，但不放弃这段"))
 CS._fail.update(n=0, until=None)
-# 定时任务（每 5 分钟巡看一次）写进对话记录的只有她自己的事：对方没说新的话就不整理（12-13 这样整理了 135 次，日记反复重写）
+# 定时任务（每 5 分钟巡看一次）写进对话记录的只有她自己的事：对方没说新的话就不整理（曾经这样整理了 135 次，日记反复重写）
 _sess0, _wm0 = memory.SESS, CS._read_watermark()
 memory.SESS = tmp / "sess_task"
 CS._write_watermark("2026-12-13T00:00:00")
@@ -831,7 +832,7 @@ results.append(ok(m.check_tasks(_dt(2026, 12, 12, 9, 1)) == 0 and any(t == "budg
                   "任务预算用完：任务跳过并通知"))
 BG.TASK_BUDGET = old_tb
 # 手机上设的定时任务：记下 from=phone；到点那轮当手机那边的（回答发到手机，电脑上不念、不弹通知）。
-# 真实例子 2026-12-14：对方在手机上，到点的巡看任务在电脑上念出来了
+# 真实例子：对方在手机上，到点的巡看任务在电脑上念出来了
 TK.FILE.unlink(missing_ok=True)
 EX.run_tool("schedule_task", {"what": "提醒带伞", "kind": "once", "at": "2030-01-01 10:00"}, lambda d: True, lambda *a, **k: None, channel="phone")
 EX.run_tool("schedule_task", {"what": "提醒喝水", "kind": "once", "at": "2030-01-01 10:00"}, lambda d: True, lambda *a, **k: None)
@@ -1251,7 +1252,7 @@ _sec, _env = V.envelope(_p)
 results.append(ok(abs(_sec - 2.0) < 0.1 and len(_env) in (39, 40, 41) and min(_env[2:18]) > 0.8 and max(_env[22:]) < 0.05, "音量曲线：响的地方接近 1，静音接近 0"))
 results.append(ok(V.envelope(os.path.join(tmp, "没有这个文件.mp3")) == (0.0, []), "音量曲线：解不出来不报错"))
 
-# ---- 检查后修的四个问题（2026-12-12）
+# ---- 检查后修的四个问题
 import time as _tm
 # tasks.json 坏了：留备份，不是悄悄当成空的再盖掉
 TK.FILE.write_text("[{坏的", encoding="utf-8")
@@ -1387,7 +1388,7 @@ _n1 = wb.client.models.n
 wb.last_api = _tm.time() - 60; wb.warm(); _tm.sleep(0.2)
 results.append(ok(_n1 == 1 and wb.client.models.n == 2, "到 Claude 的连接预热：刚用过就不重复发，闲久了再发"))
 
-# ---- 操作电脑的三处改进（2026-12-12）：中文用剪贴板粘贴、形象窗口让开、动作后自动带回截图
+# ---- 操作电脑的三处改进：中文用剪贴板粘贴、形象窗口让开、动作后自动带回截图
 import re as _re2
 H2 = {"monitors": [{"id": 0, "focused": True, "x": 0, "y": 0, "width": 1600, "height": 1000, "scale": 1, "activeWorkspace": {"id": 2}}],
       "clients": [win("google-chrome", "YouTube", [0, 0], [1600, 1000], address="0xg"),
@@ -1441,7 +1442,7 @@ kb.messages = [{"role": "user", "content": "看看"}] + [
     {"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"s{i}", "content": SC.as_content(fake_jpg, f"图{i}")}]} for i in range(5)]
 kb.keep_recent_images(0)
 _imgs = [any(x.get("type") == "image" for x in m["content"][0]["content"]) for m in kb.messages[1:]]
-results.append(ok(_imgs == [False, False, True, True, True] and kb.messages[1]["content"][0]["content"][0]["text"] == B.OLD_SHOT,
+results.append(ok(_imgs == [False, False, True, True, True] and kb.messages[1]["content"][0]["content"][0]["text"] == H.OLD_SHOT,
                   "一轮里只留最近 3 张截图，更早的换成一句话"))
 SC._hypr = _old_hypr2
 SC.LAST.clear()
@@ -1722,15 +1723,15 @@ _later = pb.client.seen[2]["messages"][0]["content"]
 _logged = [json.loads(l)["text"] for l in (memory.SESS / f"{dt.date.today().isoformat()}.jsonl").read_text().splitlines()]
 results.append(ok(isinstance(_first, list) and _first[0]["text"].startswith(B.TURN_MARK) and _first[1]["type"] == "image" and "这件好看吗" in _first[-1]["text"]
                   and "（发了1张图片）这件好看吗" in _logged
-                  and not any(b.get("type") == "image" for b in _later) and B.OLD_PHOTO in json.dumps(_later, ensure_ascii=False),
+                  and not any(b.get("type") == "image" for b in _later) and H.OLD_PHOTO in json.dumps(_later, ensure_ascii=False),
                   "带图的那句：图和话一起给她，对话记录不存图，两轮后图换成一句话"))
 S.screen.ON_SHOT = None
 if _old_chat_env is not None:
     os.environ["TELEGRAM_CHAT_ID"] = _old_chat_env
 
 # ---- 上下文压缩：历史超过 HISTORY_MAX 时裁到 COMPACT_KEEP 以内，裁掉的压成摘要放进 system
-B.COMPACT, _oh, _ok = True, B.HISTORY_MAX, B.COMPACT_KEEP
-B.HISTORY_MAX, B.COMPACT_KEEP = 6, 2
+H.COMPACT, _oh, _ok = True, H.HISTORY_MAX, H.COMPACT_KEEP
+H.HISTORY_MAX, H.COMPACT_KEEP = 6, 2
 cb = B.Brain(client=Fake([resp([text(f"回答{i}")], "end_turn") for i in range(3)] + [resp([text("他说想去镰仓，我答应周末查车票。")], "end_turn")]
                          + [resp([text("回答3")], "end_turn")]))
 for i in range(3): cb.ask(f"第{i}句，想去镰仓")
@@ -1766,9 +1767,9 @@ cb.client.script.append(resp([text("好久不见")], "end_turn"))
 cb.ask("我又回来了")
 B.CONTEXT_IDLE_RESET = 0
 results.append(ok(cb.earlier == "" and "这次对话更早的部分" not in cb.client.seen[-1]["system"][1]["text"], "设了停聊清空（MONIKA_CONTEXT_MINUTES）时，摘要一起清掉"))
-B.COMPACT, B.HISTORY_MAX, B.COMPACT_KEEP = False, _oh, _ok
+H.COMPACT, H.HISTORY_MAX, H.COMPACT_KEEP = False, _oh, _ok
 
-# ---- 历史（2026-12-13）：做完的轮压成一行、按 token 算长度、定时任务单独一段、命令误判、Claude 里发话不确认
+# ---- 历史：做完的轮压成一行、按 token 算长度、定时任务单独一段、命令误判、Claude 里发话不确认
 _cb = B.Brain(client=Fake([resp([call("c1", "look_screen", {"window": "Claude"})], "tool_use"),
                            resp([call("c2", "run_shell", {"command": "ls", "description": "看目录", "risky": False})], "tool_use"),
                            resp([text("看过了，在跑渲染")], "end_turn"),
@@ -1783,13 +1784,13 @@ results.append(ok(_n1 == 6 and _kept_prev and len(_m) == 6 and _nostamp(_m[0]["c
                   and isinstance(_m[1]["content"], str) and "look_screen" in _m[1]["content"] and "run_shell" in _m[1]["content"]
                   and "看过了，在跑渲染" in _m[1]["content"] and "risky" not in _m[1]["content"],
                   "做完的轮（上一轮之前的）压成两条：对方的话 + 她说的话和做过的操作一行一个"))
-_oh2 = (B.COMPACT, B.HISTORY_TOKENS, B.COMPACT_TOKENS)
-B.COMPACT, B.HISTORY_TOKENS, B.COMPACT_TOKENS = True, 300, 120
+_oh2 = (H.COMPACT, H.HISTORY_TOKENS, H.COMPACT_TOKENS)
+H.COMPACT, H.HISTORY_TOKENS, H.COMPACT_TOKENS = True, 300, 120
 _tb = B.Brain(client=Fake([resp([text("好" * 100)], "end_turn") for _ in range(3)] + [resp([text("备忘")], "end_turn")]))
 for _q in ("第一句" + "啊" * 50, "第二句", "第三句"):
     _tb.ask(_q)
 if _tb._compact_thread: _tb._compact_thread.join(5)
-B.COMPACT, B.HISTORY_TOKENS, B.COMPACT_TOKENS = _oh2
+H.COMPACT, H.HISTORY_TOKENS, H.COMPACT_TOKENS = _oh2
 results.append(ok(len(_tb.messages) < 6 and _tb.messages[0]["role"] == "user" and _tb.earlier == "备忘",
                   "历史按 token 算：条数不多但内容超了也压缩"))
 _sb = B.Brain(client=Fake([resp([text("在呢")], "end_turn"),
@@ -2021,7 +2022,7 @@ results.append(ok("前面聊过相机" in _b2.client.seen[0]["system"][1]["text"
                   "服务重启后接着聊：压缩出来的摘要也还在"))
 memory.MEM, memory.SESS = old_mem, old_sess
 
-# ---- 往成熟 agent 补的五项（2026-12-13）：语音来源、当场核对、长任务进度、自己的浏览器
+# ---- 往成熟 agent 补的五项：语音来源、当场核对、长任务进度、自己的浏览器
 old_mem, old_sess = memory.MEM, memory.SESS
 memory.MEM, memory.SESS = tmp / "mem5", tmp / "sess5"
 # 1) 语音来源：对话日志记 via，给模型的历史带标记，整理时标出来
@@ -2487,7 +2488,7 @@ _ws = ST7.load()["wants"]
 results.append(ok(_w1.startswith("记下了") and _w2.startswith("记下了") and "已经记着" in _dup and len(_ws) == 2
                   and "你自己想做：给小熊虫找" in ST7.text() and "你自己想跟对方说：把那个" in ST7.text(), "my_wants：记下、不重复记、进了「你自己」"))
 _st8 = ST7.load()
-_st8["wants"] = [{**w, "after": ""} for w in _st8["wants"]]  # 用例用的是固定的一天（12-14），想做的事是今天记的：把「从什么时候起算到时候」清掉，不跟着跑测试的日子变
+_st8["wants"] = [{**w, "after": ""} for w in _st8["wants"]]  # 用例用的是固定的一天，想做的事是今天记的：把「从什么时候起算到时候」清掉，不跟着跑测试的日子变
 _away = {"active": False, "idle": 1200, "present": 0, "back_after": 0, "back_ago": 9e9}
 _n8 = _d7.datetime(2026, 12, 14, 15, 0)
 results.append(ok(PA7.self_reason(_n8, _st8, _away)["kind"] == "do" and PA7.self_reason(_n8, _st8, {**_away, "active": True}) is None
@@ -2605,7 +2606,7 @@ _sd = B.Brain(client=Fake([resp([text("好呀，我记下啦，你对花生过�
 _rd = _sd.ask("我对花生过敏")
 _seen = _sd.client.seen
 results.append(ok("花生" in memory.read("user-allergy") and SD.MARK in str(_seen[1]["messages"][-1]["content"]) and _rd.startswith("好呀")
-                  and not B._turn_start(_sd.messages[2]) and sum(B._turn_start(m) for m in _sd.messages) == 1,
+                  and not H._turn_start(_sd.messages[2]) and sum(H._turn_start(m) for m in _sd.messages) == 1,
                   "说了记下却没记：补一次机会，她补上了；回答两段都留着；核对不算对方新的一轮"))
 _sd2 = B.Brain(client=Fake([resp([call("d2", "write_memory", {"name": "user-pet", "description": "养了只猫", "type": "you", "content": "养了一只猫。"})], "tool_use"),
                             resp([text("记下啦，你家有只猫")], "end_turn")]))
@@ -2663,9 +2664,9 @@ results.append(ok("你平常说话的样子" in memory.core_text() and "说话�
 # 数据目录：记忆、对话、日志、任务、运行时文件都在 DATA 里，不在代码目录（免得随代码提交出去）。新进程里查默认值（上面的测试把路径都换成了临时目录）
 import subprocess as _sp9
 _dd = tmp / "datadir"
-_chk = ("import config\nfrom mind import memory, consolidate, recall\nfrom core import brain, executor, budget, job\nfrom skills import tasks, ledger, table, script\nfrom speech import voice\nfrom channels import tg\n"
+_chk = ("import config\nfrom mind import memory, consolidate, recall\nfrom core import brain, history, executor, budget, job\nfrom skills import tasks, ledger, table, script\nfrom speech import voice\nfrom channels import tg\n"
         "paths = [memory.MEM, memory.SESS, memory.BACKUPS, executor.LOG_DIR, consolidate.LOG_DIR, consolidate.WATERMARK, tasks.FILE,"
-        " budget.LEDGER, recall.DB, job.FILE, ledger.FILE, table.DIR, script.DIR, brain.EARLIER_FILE, brain.MODEL_FILE, voice.ENGINE_FILE, tg.CHAT_FILE, config.TOKEN_FILE]\n"
+        " budget.LEDGER, recall.DB, job.FILE, ledger.FILE, table.DIR, script.DIR, history.EARLIER_FILE, brain.MODEL_FILE, voice.ENGINE_FILE, tg.CHAT_FILE, config.TOKEN_FILE]\n"
         "d, b = config.DATA.resolve(), config.BASE.resolve()\n"
         "print(all(p.resolve().is_relative_to(d) and not p.resolve().is_relative_to(b) for p in paths))")
 _r9 = _sp9.run([sys.executable, "-c", _chk], cwd=str(ASSIST), env={**os.environ, "MONIKA_DATA": str(_dd)}, capture_output=True, text=True)
@@ -2742,7 +2743,7 @@ _sum = RP.summary(3, _rd, __import__("datetime").date(2026, 12, 21))
 results.append(ok("| 2026-12-20 | 2 | 1 | 0 | 3 | 1 | 2 |" in _sum and "2026-12-19" not in _sum, "最近几天汇总：每天各种自主行为几次、出错几次"))
 
 # ---- 24 小时自激模拟：对方一整天不说话（白天在电脑前、中午和夜里走开），定时任务每 5 分钟一次、陪看、主动开口、自己做事、整理记忆都开着。
-# 一个自主循环写下的东西不能变成另一个循环的触发条件（12-13 定时任务让整理记忆跑了 135 次）。以后加新的自主循环，在这里加上它
+# 一个自主循环写下的东西不能变成另一个循环的触发条件（曾经定时任务让整理记忆跑了 135 次）。以后加新的自主循环，在这里加上它
 import types as _ty, datetime as _rdt, time as _tS
 from mind import offsite as _OF
 class _Clk: now = _rdt.datetime(2026, 12, 21, 0, 0)
@@ -2815,7 +2816,7 @@ print(f"（24 小时模拟用了 {_tS.time() - _t0s:.0f} 秒）")
 # 已经超的列在 _SIZE_OK 里，上限就是现在的长度：只许变短，拆小了就把这一项删掉
 import ast as _ast9
 FILE_MAX, FUNC_MAX = 1000, 100
-_SIZE_OK = {"cli.py:main": 116, "skills/table.py:_do": 107}
+_SIZE_OK: dict = {}
 _too_big = []
 for _p9 in sorted(p for p in ASSIST.rglob("*.py") if not {".venv", "dev", "__pycache__"} & set(p.relative_to(ASSIST).parts)):
     _src9 = _p9.read_text(encoding="utf-8")

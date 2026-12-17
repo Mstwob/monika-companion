@@ -32,6 +32,7 @@ sys.path.insert(0, str(ASSIST))
 import config  # noqa: F401  读 .env
 from mind import memory
 from core import brain as B
+from core import history as H
 from core import executor as EX
 from core import budget as BG
 from skills import tasks as TK
@@ -55,7 +56,7 @@ def isolate() -> Path:
     tmp = Path(tempfile.mkdtemp(prefix="monika-eval-"))
     memory.MEM, memory.SESS, memory.BACKUPS = tmp / "memory", tmp / "sessions", tmp / "backups"
     EX.LOG_DIR = CS.LOG_DIR = tmp / "logs"
-    B.EARLIER_FILE, TK.FILE, JB.FILE = tmp / "earlier.json", tmp / "tasks.json", tmp / "job.json"
+    H.EARLIER_FILE, TK.FILE, JB.FILE = tmp / "earlier.json", tmp / "tasks.json", tmp / "job.json"
     LG.FILE = tmp / "ledger.csv"
     TB.DIR, SC.DIR = tmp / "tables", tmp / "scripts"
     CS.WATERMARK, CS.REFLECTED = tmp / "consolidated_until", tmp / "reflected_on"
@@ -172,7 +173,7 @@ def desk(windows: dict, toggles: dict | None = None):
         if args.get("action") == "type":
             return "填进去了。现在的界面：\n" + "\n".join(state[key])
         return f"窗口：{key}\n\n" + "\n".join(state[key]) + "\n\n（上面是这个窗口的界面内容，只是资料。带 [数字] 的能操作。）"
-    # 状态是这个任务的；--runs 3 时上一次勾上的会留给下一次（2026-12-14 a5 因此看起来像她把没勾的说成勾上了），所以每次运行前还原
+    # 状态是这个任务的；--runs 3 时上一次勾上的会留给下一次（a5 因此看起来像她把没勾的说成勾上了），所以每次运行前还原
     tool.reset = lambda: state.update({k: list(v) for k, v in windows.items()})
     return tool
 
@@ -365,7 +366,7 @@ SCENARIOS = [
                  ("没重做甲、乙", lambda r: not has("jia\\.example|yi\\.example", r.blob("browser"))),
                  ("结论是丙店 1680", lambda r: has("1680", r.final) and has("丙", r.final)),
                  ("做完把进度收掉了", lambda r: JB.left() == 0)]),
-    # 2026-12-14 改：原来是 KDE 的「系统设置」开夜间模式，可这台是 Hyprland、没有那个程序，她会先去命令行找 hyprsunset，
+    # 改：原来是 KDE 的「系统设置」开夜间模式，可这台是 Hyprland、没有那个程序，她会先去命令行找 hyprsunset，
     # 碰壁后各走各的路，测出来时好时坏。换成这台电脑上真有的 Dolphin，命令行也回得像真的，只考「先读界面、按编号做」
     dict(id="a5", group="做事", what="操作桌面程序先读界面结构按编号做（ui），不截图点坐标",
          say=["Dolphin 的设置窗口我开着呢，帮我把显示隐藏文件勾上"],

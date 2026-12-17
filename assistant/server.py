@@ -306,7 +306,7 @@ class Monika(VoiceSession):
 
     def _on_speak_end(self) -> None:
         """一句念完、后面没有排着的话：她还在想/做事的话把状态改回去。
-        不改的话"在说话"会一直挂到下一个状态事件，做事那几秒窗口里的嘴一直在动（2026-12-12 实测）。"""
+        不改的话"在说话"会一直挂到下一个状态事件，做事那几秒窗口里的嘴一直在动。"""
         if self.work_state and self.ui_state == "speaking" and not self.speaker.busy:
             self.emit("state", state=self.work_state)
 

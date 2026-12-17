@@ -53,7 +53,7 @@ def pair(recs: list[dict]) -> list[dict]:
             cause = waiting[tk].popleft() if waiting[tk] else None
             out.append({**r, "ts": (cause or r).get("ts", ""), "cause": cause, "extra": extra})  # 时间写开始的时候
             extra = []
-    # 有起因、没有结果的（2026-12-14 以前还不记每轮结果；或者服务在那一轮中途停了）也列出来
+    # 有起因、没有结果的（以前还不记每轮结果；或者服务在那一轮中途停了）也列出来
     out += [{"turn": tk, "ts": c.get("ts", ""), "cause": c, "missing": True, "tools": []} for tk, q in waiting.items() for c in q]
     return sorted(out, key=lambda t: t.get("ts", ""))
 

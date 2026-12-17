@@ -34,7 +34,7 @@ SIGNAL_KEYS = {"ctrl+" + k for k in ("c", "d", "z", "\\", "backslash", "4", "5",
 # 不能往里打字/按键的窗口：她自己的形象窗口
 NO_INPUT_RE = re.compile(r"^monika-avatar$", re.I)
 # Claude 桌面端（用户的 Claude Code 会话在里面）：可以打字、可以按回车发出去，都不用确认。
-# 她自己标了 risky 也不问（2026-12-13：日志里她每次往 Claude 发话都标 risky，确认还被拒过几次）
+# 她自己标了 risky 也不问（日志里她每次往 Claude 发话都标 risky，确认还被拒过几次）
 CLAUDE_RE = re.compile(r"anthropic\.claude|^claude$", re.I)
 SEND_KEYS = {"return", "enter", "ctrl+return", "ctrl+enter", "shift+return", "kp_enter"}
 

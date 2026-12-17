@@ -123,7 +123,7 @@ class Telegram:
                     continue
                 break
             except OSError:
-                # 连接被断（2026-12-12 实测：代理下偶尔 SSL UNEXPECTED_EOF，那条回答就丢了）：重发，最多 4 次
+                # 连接被断（实测：代理下偶尔 SSL UNEXPECTED_EOF，那条回答就丢了）：重发，最多 4 次
                 if attempt == 3 or method == "getUpdates":
                     raise
                 time.sleep(2 ** attempt)

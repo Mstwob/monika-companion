@@ -182,73 +182,20 @@ def tool(args: dict, today: dt.date | None = None) -> str:
 
 
 def _do(act: str, args: dict, today) -> str:
+    """按动作分派。建表、删表只看名字；别的动作先读出那张表。"""
     idx = _index()
     if act == "tables":
         return overview() or "还没有建过表。"
     if act == "create":
-        name = _name(args, must_exist=False)
-        if name.lower() in LEDGER_NAMES:
-            raise ValueError("记账用 ledger 工具（收支、报销都在那里），不用另建表")
-        if _path(name).exists():
-            rows, cols = _load(name)
-            return f"「{name}」已经有了（列：{'、'.join(cols)}；{len(rows)} 条），直接 add 就行。"
-        if len(idx) >= MAX_TABLES:
-            raise ValueError(f"表已经有 {MAX_TABLES} 张了，先用现有的")
-        raw = args.get("columns") or []
-        if not isinstance(raw, list) or not raw:
-            raise ValueError("columns 要给列名的列表（日期会自动有，不用写）")
-        cols = []
-        for c in raw:
-            c = _col(c)
-            if c not in cols:
-                cols.append(c)
-        if len(cols) > MAX_COLS:
-            raise ValueError(f"最多 {MAX_COLS} 列")
-        _save(name, [], cols)
-        idx[name] = {"desc": LG._clean(args.get("description")) or name, "created": dt.date.today().isoformat()}
-        _save_index(idx)
-        return f"建好了表「{name}」：日期、{'、'.join(cols)}。"
+        return _create(args, idx)
     if act == "drop":
-        name = _name(args)
-        trash = DIR / "_deleted"
-        trash.mkdir(parents=True, exist_ok=True)
-        _path(name).replace(trash / f"{name}-{dt.datetime.now():%Y%m%d-%H%M%S}.csv")
-        idx.pop(name, None)
-        _save_index(idx)
-        return f"删掉了表「{name}」（挪到了 tables/_deleted/，要找回还在）。"
-
+        return _drop(args, idx)
     name = _name(args)
     rows, cols = _load(name)
     if act == "add":
-        vals, new = _values(args.get("values"), cols)
-        if not any(vals.values()):
-            raise ValueError("values 里至少要有一列有值")
-        r = {"id": str(max((int(x["id"]) for x in rows if x["id"].isdigit()), default=0) + 1),
-             "日期": LG._date(args.get("date"), today).isoformat(), **vals,
-             "记于": dt.datetime.now().strftime("%Y-%m-%d %H:%M")}
-        rows.append(r)
-        _save(name, rows, cols)
-        if name not in idx:   # 对方手动放进来的表
-            idx[name] = {"desc": name, "created": dt.date.today().isoformat()}
-            _save_index(idx)
-        note = f"（新加了一列：{'、'.join(new)}）" if new else ""
-        return f"记下了（{name}）：{_line(r, cols)}{note}"
+        return _add(name, rows, cols, args, idx, today)
     if act in ("fix", "delete"):
-        want = _ids(args.get("id"))
-        hit = [r for r in rows if r["id"] in want]
-        if not want or len(hit) < len(set(want)):
-            raise ValueError(f"「{name}」里没有第 {args.get('id')} 条（先 list 看编号）")
-        if act == "delete":
-            _save(name, [r for r in rows if r not in hit], cols)
-            return "删掉了：" + "；".join(_line(r, cols) for r in hit)
-        vals, new = _values(args.get("values"), cols)
-        for r in hit:
-            if args.get("date"):
-                r["日期"] = LG._date(args["date"], today).isoformat()
-            r.update(vals)
-        _save(name, rows, cols)
-        return "改好了：\n" + "\n".join(_line(r, cols) for r in hit)
-
+        return _change(act, name, rows, cols, args, today)
     picked, label = _pick(rows, cols, args, today)
     if not picked:
         return f"「{name}」{label}没有记录。（列：{'、'.join(cols)}）"
@@ -256,7 +203,80 @@ def _do(act: str, args: dict, today) -> str:
     if act == "list":
         more = f"（共 {len(picked)} 条，只列最近 50 条）\n" if len(picked) > 50 else ""
         return f"「{name}」{label}：\n" + more + "\n".join(_line(r, cols) for r in picked[-50:])
-    # sum
+    return _stats(name, cols, picked, label, args)
+
+
+def _create(args: dict, idx: dict) -> str:
+    name = _name(args, must_exist=False)
+    if name.lower() in LEDGER_NAMES:
+        raise ValueError("记账用 ledger 工具（收支、报销都在那里），不用另建表")
+    if _path(name).exists():
+        rows, cols = _load(name)
+        return f"「{name}」已经有了（列：{'、'.join(cols)}；{len(rows)} 条），直接 add 就行。"
+    if len(idx) >= MAX_TABLES:
+        raise ValueError(f"表已经有 {MAX_TABLES} 张了，先用现有的")
+    raw = args.get("columns") or []
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("columns 要给列名的列表（日期会自动有，不用写）")
+    cols = []
+    for c in raw:
+        c = _col(c)
+        if c not in cols:
+            cols.append(c)
+    if len(cols) > MAX_COLS:
+        raise ValueError(f"最多 {MAX_COLS} 列")
+    _save(name, [], cols)
+    idx[name] = {"desc": LG._clean(args.get("description")) or name, "created": dt.date.today().isoformat()}
+    _save_index(idx)
+    return f"建好了表「{name}」：日期、{'、'.join(cols)}。"
+
+
+def _drop(args: dict, idx: dict) -> str:
+    name = _name(args)
+    trash = DIR / "_deleted"
+    trash.mkdir(parents=True, exist_ok=True)
+    _path(name).replace(trash / f"{name}-{dt.datetime.now():%Y%m%d-%H%M%S}.csv")
+    idx.pop(name, None)
+    _save_index(idx)
+    return f"删掉了表「{name}」（挪到了 tables/_deleted/，要找回还在）。"
+
+
+def _add(name: str, rows: list, cols: list, args: dict, idx: dict, today) -> str:
+    vals, new = _values(args.get("values"), cols)
+    if not any(vals.values()):
+        raise ValueError("values 里至少要有一列有值")
+    r = {"id": str(max((int(x["id"]) for x in rows if x["id"].isdigit()), default=0) + 1),
+         "日期": LG._date(args.get("date"), today).isoformat(), **vals,
+         "记于": dt.datetime.now().strftime("%Y-%m-%d %H:%M")}
+    rows.append(r)
+    _save(name, rows, cols)
+    if name not in idx:   # 对方手动放进来的表
+        idx[name] = {"desc": name, "created": dt.date.today().isoformat()}
+        _save_index(idx)
+    note = f"（新加了一列：{'、'.join(new)}）" if new else ""
+    return f"记下了（{name}）：{_line(r, cols)}{note}"
+
+
+def _change(act: str, name: str, rows: list, cols: list, args: dict, today) -> str:
+    """fix / delete：按编号改或删（删记录要确认，确认在 tool 外面做）。"""
+    want = _ids(args.get("id"))
+    hit = [r for r in rows if r["id"] in want]
+    if not want or len(hit) < len(set(want)):
+        raise ValueError(f"「{name}」里没有第 {args.get('id')} 条（先 list 看编号）")
+    if act == "delete":
+        _save(name, [r for r in rows if r not in hit], cols)
+        return "删掉了：" + "；".join(_line(r, cols) for r in hit)
+    vals, new = _values(args.get("values"), cols)
+    for r in hit:
+        if args.get("date"):
+            r["日期"] = LG._date(args["date"], today).isoformat()
+        r.update(vals)
+    _save(name, rows, cols)
+    return "改好了：\n" + "\n".join(_line(r, cols) for r in hit)
+
+
+def _stats(name: str, cols: list, picked: list, label: str, args: dict) -> str:
+    """sum：条数、按某列分组计数；给了 column 就算合计、平均、最小、最大（代码算，不让模型算）。"""
     col = LG._clean(args.get("column"))
     by = LG._clean(args.get("by"))
     for c in (col, by):

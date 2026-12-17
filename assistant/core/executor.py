@@ -1,5 +1,5 @@
 """她做事的那一层：执行工具（run_tool / _run_tool）、风险判断（RISKY_RE、SECRET_RE、is_risky）、跑命令（run_shell）、
-动作后自动截图、操作日志（audit）、判断一步有没有成（tool_failed）。从 brain.py 拆出来（2026-12-14），brain 只管对话和上下文。
+动作后自动截图、操作日志（audit）、判断一步有没有成（tool_failed）。从 brain.py 拆出来，brain 只管对话和上下文。
 
 测试和评测要换掉这里的东西（PHONE、AUTO_SHOT、run_shell、LOG_DIR……）时要改 executor 上的，改 brain 上的不起作用。
 """
@@ -52,7 +52,7 @@ SHELL_TIMEOUT = 30
 
 
 # 打开网址/文件、启动浏览器的程序：在她的每条命令里都换成"另起一个会话放到后台、马上返回"。
-# xdg-open 在浏览器没开着时会一直挂到浏览器退出，命令要等满 30 秒超时，超时又连刚打开的浏览器一起杀掉（2026-12-12 实测两次：
+# xdg-open 在浏览器没开着时会一直挂到浏览器退出，命令要等满 30 秒超时，超时又连刚打开的浏览器一起杀掉（实测两次：
 # 单独一条、和 `&& sleep 2 && pgrep` 连着写都中招）。按命令写法去认总会漏，所以用 shell 函数把这些程序本身包起来。
 LAUNCHERS = ("xdg-open", "gio", "google-chrome", "google-chrome-stable", "chromium", "firefox", "brave", "microsoft-edge")
 LAUNCH_PRELUDE = "".join(f'{n}() {{ setsid -f {n} "$@" >/dev/null 2>&1 </dev/null; }}\n' for n in LAUNCHERS)
@@ -126,7 +126,7 @@ _LOOKUP = re.compile(r"\b(which|whereis|type|man|command\s+-v|pgrep(\s+-\w+)*)\s
 def risk_text(cmd: str) -> str:
     """拿去过 RISKY_RE 的命令：去掉引号里的字（grep 的搜索词、echo 的话，比如 grep -E "mv|song" 不是 mv），
     sh -c / python -c / eval 后面的引号不去（那是要执行的代码）；which wtype、pgrep kill 这类只是查名字；
-    读服务日志 .runtime/*.log 不算读密钥（2026-12-13：这几种都被误拦过，对方没在电脑前就被拒了）。"""
+    读服务日志 .runtime/*.log 不算读密钥（这几种都被误拦过，对方没在电脑前就被拒了）。"""
     cmd = _QUOTED.sub("''", cmd)
     cmd = _LOOKUP.sub(r"\1 _", cmd)
     return re.sub(r"\.runtime/[\w.-]+\.log\b", "LOG", cmd)
@@ -209,7 +209,7 @@ def _confirmed(risky, description: str, confirm, extra: dict) -> bool:
     return extra["confirmed"]
 
 
-# 每个工具一个小函数，_TOOLS 按名字找（2026-12-14 从一长串 if name == … 拆出来，函数体原样搬过来）。
+# 每个工具一个小函数，_TOOLS 按名字找（从一长串 if name == … 拆出来，函数体原样搬过来）。
 # 参数都一样：(args, confirm, emit, extra, cancel)；name 是默认参数，函数里报事件（emit("tool", name=name, …)）要用。
 
 def _t_run_shell(args, confirm, emit, extra, cancel=None, name="run_shell"):
@@ -225,7 +225,7 @@ def _t_run_shell(args, confirm, emit, extra, cancel=None, name="run_shell"):
 def _t_look_screen(args, confirm, emit, extra, cancel=None, name="look_screen"):
     target, window = args.get("target", "screen"), str(args.get("window") or "")
     try:
-        wait = min(max(float(args.get("wait") or 0), 0), 3)  # 她爱等 5 秒再看一眼，做完了还在等（2026-12-12）
+        wait = min(max(float(args.get("wait") or 0), 0), 3)  # 她爱等 5 秒再看一眼，做完了还在等
     except (TypeError, ValueError):
         wait = 0
     if wait:

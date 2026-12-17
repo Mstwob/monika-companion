@@ -358,7 +358,7 @@ def forget(name: str) -> str:
 VOICE_MARK = "〔语音〕"  # 这句是语音识别出来的（可能有错字）：给模型看的历史、整理记忆时的对话记录里都带着
 
 
-# 对话记录每一行都带 via：这一轮从哪来。谁说的、要不要当真、算不算"聊过"，都只看它，不看文字开头（2026-12-14 起）。
+# 对话记录每一行都带 via：这一轮从哪来。谁说的、要不要当真、算不算"聊过"，都只看它，不看文字开头。
 PERSON = ("typed", "voice", "phone")          # 对方本人：打字、语音、手机
 TURNS = PERSON + ("task", "proactive", "self")   # 加上她自己的轮次：定时任务、主动开口（含陪看）、自己做事
 
@@ -367,14 +367,14 @@ def from_person(e: dict) -> bool:
     """这一行是不是对方本人说的话（不是定时任务的提示，也不是她说的）。"""
     if e.get("role") != "user":
         return False
-    if "via" not in e:  # 2026-12-14 以前的旧记录没有 via：那时只有定时任务的提示以【开头
+    if "via" not in e:  # 以前的旧记录没有 via：那时只有定时任务的提示以【开头
         return not str(e.get("text", "")).startswith("【")
     return e["via"] in PERSON
 
 
 def log(role: str, text: str, via: str) -> None:
     """via 是这一轮的来源（TURNS 之一），对方那句和她的回答都写。
-    voice：语音识别出来的，整理记忆时对这种话更小心（识别错的句子被当真记过，2026-12-12）。"""
+    voice：语音识别出来的，整理记忆时对这种话更小心（识别错的句子被当真记过）。"""
     SESS.mkdir(parents=True, exist_ok=True)
     now = dt.datetime.now()
     rec = {"t": now.isoformat(timespec="seconds"), "role": role, "text": text, "via": via}
