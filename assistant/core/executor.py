@@ -311,6 +311,7 @@ def _t_list_tasks(args, confirm, emit, extra, cancel=None, name="list_tasks"):
 
 def _t_browser(args, confirm, emit, extra, cancel=None, name="browser"):
     emit("tool", name=name, detail=f"{args.get('action', '')} {args.get('url') or args.get('text') or args.get('id') or ''}".strip())
+    computer.restore_own_browser()  # 刚才为了点别的窗口收起过她的 Chrome：要用了就放回来
     return browser.tool(args, confirm, cancel, extra)
 
 

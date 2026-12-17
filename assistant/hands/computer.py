@@ -33,6 +33,8 @@ TERMINAL_RE = re.compile(r"kitty|alacritty|foot|wezterm|konsole|gnome-terminal|x
 SIGNAL_KEYS = {"ctrl+" + k for k in ("c", "d", "z", "\\", "backslash", "4", "5", "6", "7", "8")}
 # 不能往里打字/按键的窗口：她自己的形象窗口
 NO_INPUT_RE = re.compile(r"^monika-avatar$", re.I)
+OWN_BROWSER_RE = re.compile(r"^monika-chrome$", re.I)  # 她自己的 Chrome（browser.py 用 --class=monika-chrome 开）
+HIDE_WS = "special:monika"  # 她的 Chrome 挡路时收到这个看不见的工作区
 # Claude 桌面端（用户的 Claude Code 会话在里面）：可以打字、可以按回车发出去，都不用确认。
 # 她自己标了 risky 也不问（日志里她每次往 Claude 发话都标 risky，确认还被拒过几次）
 CLAUDE_RE = re.compile(r"anthropic\.claude|^claude$", re.I)
@@ -174,7 +176,8 @@ def restore_shot_focus() -> None:
                   "连着几次都这样就别再试了，告诉对方点不进去，请 TA 自己点一下。")
 
 
-_dodged: dict = {}  # 形象窗口被挪开前的位置 {address, x, y}；这轮结束时 restore_avatar 挪回去
+_dodged: dict = {}  # 形象窗口被挪开前的位置 {address, x, y}；这轮结束时 restore_own_windows 挪回去
+_hidden: dict = {}  # 收起来的她自己的 Chrome：{address: 原来的工作区}
 
 
 def _is_avatar(w: dict | None) -> bool:
@@ -201,8 +204,36 @@ def _dodge_avatar(w: dict, sx: int) -> bool:
         return False
 
 
-def restore_avatar() -> None:
-    """把挪开过的形象窗口放回原位（brain 在一轮结束时调）。失败就算了。"""
+def _is_own_browser(w: dict | None) -> bool:
+    return bool(w) and bool(OWN_BROWSER_RE.search(w.get("class") or "") or OWN_BROWSER_RE.search(w.get("initialClass") or ""))
+
+
+def _hide_own_browser(w: dict) -> bool:
+    """要点的地方被她自己的 Chrome 盖着：把它收到看不见的工作区（不切焦点），这轮做完、或者她又用浏览器时放回来。
+    她用浏览器走 CDP 读页面，不靠窗口露在外面。"""
+    try:
+        ws = w.get("workspace") or {}
+        dispatch(f"hl.dsp.window.move({{ workspace = \"{HIDE_WS}\", follow = false, window = \"address:{w['address']}\" }})")
+        _hidden.setdefault(w["address"], str(ws.get("name") or ws.get("id") or "1"))
+        time.sleep(0.15)
+        return True
+    except (RuntimeError, OSError, subprocess.SubprocessError, KeyError):
+        return False
+
+
+def restore_own_browser() -> None:
+    """收起来的 Chrome 放回原来的工作区。失败就算了。"""
+    for addr, ws in list(_hidden.items()):
+        try:
+            dispatch(f"hl.dsp.window.move({{ workspace = \"{ws}\", follow = false, window = \"address:{addr}\" }})")
+        except (RuntimeError, OSError, subprocess.SubprocessError):
+            pass
+    _hidden.clear()
+
+
+def restore_own_windows() -> None:
+    """为了点到下面的东西挪开、收起来的她自己的窗口（形象窗口、她的 Chrome）放回原处（brain 在一轮结束时调）。失败就算了。"""
+    restore_own_browser()
     if not _dodged:
         return
     try:
@@ -213,14 +244,17 @@ def restore_avatar() -> None:
 
 
 def guard_point(sx: int, sy: int) -> dict | None:
+    want = screen.LAST.get("window")
     w = _window_at(sx, sy)
     if _is_avatar(w) and _dodge_avatar(w, sx):
+        w = _window_at(sx, sy)
+    # 截的是别的窗口、上面却盖着她自己的 Chrome：收起来再看。截的就是 Chrome（或整屏上看到的是它）就是要点它，不收
+    if want and _is_own_browser(w) and w.get("address") != want and _hide_own_browser(w):
         w = _window_at(sx, sy)
     if w and screen.blocked(w):
         raise Refused("那个位置是黑名单窗口（聊天、银行、密码之类），我不能点。")
     # 截图是单独截的某个窗口（grim -T，拍到的是整个窗口）：屏幕上那个位置要是被别的窗口盖着
     # （比如置顶的形象窗口、浮动窗口），点下去落在上面那个窗口上，不是截图里看到的东西
-    want = screen.LAST.get("window")
     if want and (w or {}).get("address") != want:
         over = f"{w.get('class', '')}：{w.get('title', '')}" if w else "别的东西"
         raise Refused(f"那个位置在屏幕上被「{over}」挡住了，点下去会点到它。先截整屏（look_screen 不带 window）看看实际的样子，或者把挡住的窗口挪开。")

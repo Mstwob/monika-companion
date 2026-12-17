@@ -697,7 +697,7 @@ class Brain(History):
             self.messages.append({"role": "assistant", "content": note})
             self.emit("delta", text=note)
             final = (final + "\n" if final else "") + note
-        computer.restore_avatar()  # 为了点到下面的东西挪开过形象窗口的话，放回原位
+        computer.restore_own_windows()  # 为了点到下面的东西挪开过形象窗口、收起过她的 Chrome 的话，放回原处
         quiet = t.kind in ("proactive", "task") and (not final.strip() or proactive.SKIP in final)  # 她自己的轮次：没什么好说的就不出声
         if quiet and t.kind == "proactive":
             del self.messages[t.start:]  # 她决定不打扰：这轮不留痕迹

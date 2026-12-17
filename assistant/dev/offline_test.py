@@ -1400,6 +1400,8 @@ def fake_dispatch2(lua):
     ran.append(["dispatch", lua])
     if m := _re2.search(r'window\.move\(\{ x = (-?\d+), y = (-?\d+), "exact", window = "address:(\w+)" \}\)', lua):
         next(c for c in H2["clients"] if c["address"] == m.group(3))["at"] = [int(m.group(1)), int(m.group(2))]
+    if m := _re2.search(r'window\.move\(\{ workspace = "([^"]+)", follow = false, window = "address:(\w+)" \}\)', lua):
+        next(c for c in H2["clients"] if c["address"] == m.group(2))["workspace"] = {"id": -99 if m.group(1).startswith("special:") else int(m.group(1)), "name": m.group(1)}
     if m := _re2.search(r'focus\(\{ window = "address:(\w+)" \}\)', lua):
         H2["activewindow"] = next(c for c in H2["clients"] if c["address"] == m.group(1))
 CP.dispatch = fake_dispatch2
@@ -1425,8 +1427,31 @@ _r = CP.click(1300, 450)
 results.append(ok(["dispatch", 'hl.dsp.window.move({ x = 16, y = 300, "exact", window = "address:0xa" })'] in ran
                   and ["ydotool", "click", "0xC0"] in ran and "google-chrome" in _r and CP._dodged == {"address": "0xa", "x": 1200, "y": 300},
                   "要点的地方被形象窗口挡着：先把它挪到另一边再点"))
-CP.restore_avatar()
+CP.restore_own_windows()
 results.append(ok(H2["clients"][2]["at"] == [1200, 300] and not CP._dodged, "这轮做完把形象窗口放回原位"))
+
+# 她自己的 Chrome 盖在要点的窗口上（曾经连撞 8 次）：收到看不见的工作区再点，这轮完了、或她又用浏览器时放回来
+H2["clients"].append(win("monika-chrome", "Moe Shop", [200, 100], [900, 700], floating=True, address="0xm"))
+SC.LAST.clear(); SC.LAST.update(area=(0, 0, 1600, 1000), size=(1600, 1000), time=_tm.time(), target="window", window="0xg", focus="0xg")
+H2["activewindow"] = H2["clients"][0]
+ran.clear(); CP._hidden.clear()
+_r = CP.click(500, 400)
+results.append(ok(['dispatch', 'hl.dsp.window.move({ workspace = "special:monika", follow = false, window = "address:0xm" })'] in ran
+                  and ["ydotool", "click", "0xC0"] in ran and "google-chrome" in _r and CP._hidden == {"0xm": "2"},
+                  "要点的窗口被她自己的 Chrome 盖着：先把 Chrome 收起来再点，不让她白撞"))
+CP.restore_own_windows()
+results.append(ok(H2["clients"][3]["workspace"]["id"] == 2 and not CP._hidden, "这轮做完把收起来的 Chrome 放回原来的工作区"))
+SC.LAST.update(window="0xm", focus="0xm"); H2["activewindow"] = H2["clients"][3]
+ran.clear()
+_r = CP.click(500, 400)
+results.append(ok(not CP._hidden and "monika-chrome" in _r and not any("special:monika" in str(c) for c in ran), "截的就是她的 Chrome：就是要点它，不收"))
+SC.LAST.update(window="0xg", focus="0xg"); H2["activewindow"] = H2["clients"][0]
+CP.click(500, 400)
+_old_btool, BW.tool = BW.tool, lambda *a, **k: "页面"
+EX.run_tool("browser", {"action": "read"}, lambda d: False, lambda *a, **k: None)
+results.append(ok(H2["clients"][3]["workspace"]["id"] == 2 and not CP._hidden, "又要用浏览器了：先把收起来的 Chrome 放回来"))
+BW.tool = _old_btool
+H2["clients"].pop()
 
 EX.AUTO_SHOT, EX.SHOT_DELAY, _old_delay = True, 0, EX.SHOT_DELAY
 _old_reshoot, SC.reshoot = SC.reshoot, lambda win=None: (fake_jpg, "窗口 google-chrome：YouTube")
