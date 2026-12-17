@@ -76,12 +76,24 @@ results.append(ok([_nostamp(m["content"]) if isinstance(m["content"], str) else 
                   == ["你在吗", "在呢", "【定时任务】看看 Claude 窗口", "Claude 还在跑"]
                   and len(_sb.task_messages) == 4 and "look_screen" not in str(_sb.messages) and _sb.last_used > _lu,
                   "定时任务在单独的历史里做：和对方的对话里只留提醒和她的回答"))
+class _PeekFake(Fake):
+    """调 Claude 的同时，像语音线程那样从外面读一眼 brain.messages。"""
+    def create(self, **kw):
+        _peeks.append(list(_pb.messages)); return super().create(**kw)
+_peeks = []
+_pb = B.Brain(client=_PeekFake([resp([text("在呢")], "end_turn"), resp([text("Claude 还在跑")], "end_turn")]))
+_pb.ask("你在吗")
+_lt = _pb.last_turn
+_pb.ask("【定时任务】看看 Claude 窗口", kind="task")
+results.append(ok(len(_peeks) == 2 and "定时任务" not in str(_peeks[1]) and "你在吗" in str(_peeks[1]) and _pb.last_turn == _lt
+                  and "定时任务" in str(_pb.side.messages),
+                  "定时任务那轮进行中，别的线程读 brain.messages 读到的还是和对方那段；那轮也不动收回半句用的 last_turn"))
 _hs = H.History()                       # 不靠 Brain 也能用
 _hs.mark_start(); _g1, _cs1 = _hs._gen, _hs.context_since
 _hs.messages = [{"role": "user", "content": "嗨"}]; _hs.context_since = ""; _hs.mark_start()
 _sb.side.last_ctx = 10 ** 6             # 定时任务那段上次用了很多 token，不影响和对方那段要不要压缩
 _n_main = len(_sb.main.messages); _sb.main.trim()
-results.append(ok(_g1 == 1 and _cs1 and _hs._gen == 1 and _hs.context_since and _sb.hist is _sb.main and _sb.main.last_ctx < 10 ** 6
+results.append(ok(_g1 == 1 and _cs1 and _hs._gen == 1 and _hs.context_since and _sb.main.last_ctx < 10 ** 6
                   and len(_sb.main.messages) == _n_main and _sb.main._compact_thread is None,
                   "历史是独立的：单独建得起来；两段历史各记各的用量，定时任务那段的不让和对方的对话被压缩"))
 results.append(ok(not EX.is_risky({"command": 'ls -d */ | grep -i -E "mv|song"'}) and not EX.is_risky({"command": "which wtype"})

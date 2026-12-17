@@ -240,7 +240,7 @@ _g, _pth, _txt = _sp.play_q.get_nowait()
 results.append(ok(_g == 3 and _pth != _src and open(_pth, "rb").read() == b"abc" and getattr(_txt, "clip", False) and _sp.pending == 1 and os.path.exists(_src),
                   "放现成的短音：排进播放队列的是一份拷贝（播完会删），原文件留着"))
 os.remove(_pth); os.remove(_src)
-# 垫话给正文让路：检查完到排队之间正文来了就不放；排着还没放时正文来了就扔掉；正在放时正文的声音好了就停掉
+# 垫话给正文让路：检查完到排队之间正文来了就不放；排着还没放时正文来了就扔掉
 open(_src, "wb").write(b"abc")
 _sp.pending = 1
 _sp.play_clip(_src, "嗯……")
@@ -254,19 +254,7 @@ threading.Thread(target=_sp._play_loop, daemon=True).start()
 with _sp.cond:
     _sp.cond.wait_for(lambda: _sp.pending == 0, 3)
 _ck2 = _sp.pending == 0 and not _started and not os.path.exists(_pth)
-_sp.gen += 1                         # 让上面那个播放线程以后拿到的都是旧代号（这里不再往它的队列放东西）
-_sp.play_q = _q2.Queue()
-import subprocess as _subp
-_pr = _subp.Popen(["sleep", "5"]); _t0 = _clock.time()
-_sp.play_q.put((_sp.gen, "/x/正文.mp3", "正文"))
-_sp._wait_clip(_pr, _sp.gen, V.Clip("嗯……"))
-_ck3 = _pr.wait(1) is not None and _clock.time() - _t0 < 1
-_sp.play_q = _q2.Queue(); _sq = _q2.Queue()
-_sp.play_q.put((_sp.gen, _sq, "正文"))   # 流式的正文还没收到声音：垫话照常放完
-_pr = _subp.Popen(["sleep", "0.3"]); _t0 = _clock.time()
-_sp._wait_clip(_pr, _sp.gen, V.Clip("嗯……"))
-_ck4 = _pr.returncode == 0 and _clock.time() - _t0 >= 0.25
-results.append(ok(_ck1 and _ck2 and _ck3 and _ck4, "垫话给正文让路：已有正文不排、排着时正文来了不放、正文声音好了就停，正文还在合成时照常放完"))
+results.append(ok(_ck1 and _ck2, "垫话给正文让路：已有正文不排、排着时正文来了不放（开始放了就放完，不从中间掐断）"))
 os.remove(_src)
 
 # ---- 18e) 记性和作息像人：自动想起的旧事时间只记个大概；深夜有点倦、早上慢半拍（只影响语气）

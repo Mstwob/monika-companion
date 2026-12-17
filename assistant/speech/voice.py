@@ -476,7 +476,8 @@ class Splitter:
 
 class Clip(str):
     """提前合成好的短音（speech/ack.py 的"嗯……"）：放的时候 on_start 收到的是它，服务据此只动嘴、不出字、不算首句耗时。
-    它只是垫话：正文一来就让路——还没放的不放了，正在放的等正文的声音准备好就停掉（Speaker._wait_clip）。"""
+    它只是垫话：正文已经来了就不放（排队时、轮到它时都看一眼）。已经开始放的放完：一两秒的"嗯，我想想"从中间掐断像被剪了一刀，
+    正文这时多半还在合成，等它放完通常只多几百毫秒。"""
     clip = True
     queued = 0.0   # 排进队列的时刻
 
@@ -639,26 +640,6 @@ class Speaker:
             except queue.Empty:
                 break
 
-    def _speech_ready(self, gen: int) -> bool:
-        """队列里已经有这一代正文的声音能放了（合成好的文件，或流式已经收到第一段）。"""
-        with self.play_q.mutex:
-            items = list(self.play_q.queue)
-        return any(g == gen and not isinstance(t, Clip) and (not isinstance(p, queue.Queue) or p.qsize() > 0)
-                   for g, p, t in items)
-
-    def _wait_clip(self, proc: subprocess.Popen, gen: int, text: str) -> None:
-        """放垫话：放完，或者正文的声音准备好了就停掉它（不让真正的第一句排在垫话后面）。"""
-        t_end = time.time() + play_timeout(text)
-        while proc.poll() is None:
-            if gen != self.gen or self._speech_ready(gen):
-                proc.kill()
-                return
-            if time.time() > t_end:
-                proc.kill()
-                print("(朗读超时：声音没放出来，检查扬声器/PipeWire)")
-                return
-            time.sleep(0.03)
-
     def _play_loop(self) -> None:
         while True:
             gen, path, text = self.play_q.get()
@@ -693,9 +674,6 @@ class Speaker:
                     self.sounding = True
                 if self.on_start:
                     self.on_start(text)
-                if isinstance(text, Clip):
-                    self._wait_clip(proc, gen, text)
-                    continue
                 try:
                     proc.wait(timeout=play_timeout(text))
                 except subprocess.TimeoutExpired:

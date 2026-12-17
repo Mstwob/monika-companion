@@ -278,8 +278,10 @@ def make_client():
 class _Turn:
     """一轮里跨步骤要记着的东西（从 Brain._ask 拆出来）。"""
 
-    def __init__(self, kind: str, via: str, channel: str):
+    def __init__(self, kind: str, via: str, channel: str, hist: History):
         self.kind, self.via, self.channel = kind, via, channel
+        self.hist = hist         # 这一轮用的那段历史（和对方的 brain.main，或定时任务、自己做事的 brain.side）
+        self.cache_at = -1       # 这一轮在历史的哪一条上打缓存标记（_cache_point）
         self.kind_budget = "user" if kind == "user" else "task"
         self.no_log = kind == "self"  # 额度到了的提示不是她说的；她自己找事做时的自言自语也没人听：都不进对话记录
         self.start, self.system = 0, None  # 这一轮在历史里从哪条开始；这一轮的 system（一轮里不变）
@@ -298,7 +300,8 @@ class _Turn:
 
 class Brain:
     """emit(type, **data)：往外报事件；confirm(description) -> bool：风险操作问用户。
-    历史在两个 History 里：main 是和对方聊的，side 是定时任务、她自己做事那段；hist 指着这一轮正在用的那段。"""
+    历史在两个 History 里：main 是和对方聊的，side 是定时任务、她自己做事那段。这一轮用哪段记在 _Turn.hist 上、
+    跟着这一轮传下去，Brain 上没有"当前那段"的指针：别的线程（语音判停）读 brain.messages 永远读到和对方的那段。"""
 
     def __init__(self, emit: Callable = _noop, confirm: Callable[[str], bool] = lambda d: False, client=None):
         self.emit, self.confirm = emit, confirm
@@ -316,7 +319,6 @@ class Brain:
         self.client = client
         self.last_api = 0.0  # 上次用这条连接的时刻（预热用）
         self.main, self.side = History(client), History(client, side=True)
-        self.hist = self.main
         self.last_used = 0.0
         self.base_tools = TOOLS + MEMORY_TOOLS
         self.tools = self.base_tools + [WEB_SEARCH_TOOL]
@@ -324,17 +326,16 @@ class Brain:
         self.cancel = threading.Event()
         self.last_turn: dict | None = None  # 上一轮在 messages 里从哪开始、做没做事、说没说话、是不是被打断的（withdraw_last 用）
         self.last_error = ""  # 这一轮调 Claude 出错的原因（没出错是空串）
-        self.cache_at = -1   # 这一轮在历史的哪一条上打缓存标记（_cache_point）
 
     # 外面（服务、测试）常用的几样直接从 Brain 上取
     @property
     def messages(self) -> list:
-        """这一轮正在用的那段历史。"""
-        return self.hist.messages
+        """和对方的那段对话。"""
+        return self.main.messages
 
     @messages.setter
     def messages(self, v: list) -> None:
-        self.hist.messages = v
+        self.main.messages = v
 
     @property
     def task_messages(self) -> list:
@@ -377,12 +378,12 @@ class Brain:
         """任何线程都可以调：让正在进行的这一轮尽快停下。"""
         self.cancel.set()
 
-    def _call(self, system, model: str = MODEL, quick: bool = False, plan: bool = False, mute: bool = False):
+    def _call(self, t: "_Turn", model: str = MODEL, quick: bool = False, plan: bool = False, mute: bool = False):
         """调一次 Claude。能流式就流式（边生成边发 delta 事件）。
         返回 (完整响应 或 None, 已生成的文字)；None 表示中途被打断。
         plan：动手前认真想的那一次，不压低用心程度；mute：不往外发文字（前面已经应过一声了，由调用方决定要不要补发）。"""
         # max_tokens 包含思考的 token，给少了话会说到一半被截断
-        kw = dict(model=model, max_tokens=MAX_TOKENS, system=system, tools=self.tools, messages=self._marked())
+        kw = dict(model=model, max_tokens=MAX_TOKENS, system=t.system, tools=self.tools, messages=self._marked(t))
         # 对话历史也缓存（自动打在最后一条上）：动手时每一步都要把前面的历史、截图整段重发，没缓存的话每步都按全价算。
         # 只缓存 system 时实测一天 $2.3。缓存按模型分开存，开关思考也算不同的前缀
         kw["cache_control"] = {"type": "ephemeral"}
@@ -419,28 +420,29 @@ class Brain:
                     self.emit("delta", text=t)
             return st.get_final_message(), "".join(parts)
 
-    def _cache_point(self) -> int:
+    @staticmethod
+    def _cache_point(messages: list) -> int:
         """这一轮开始时（已经整理过旧轮）历史里最后一条"以后不会再变"的消息的下标；没有就 -1。
         上一轮要留着原样（截图、thinking 下一轮开头还会被拿掉、压成一行），所以是上一轮开头之前的那条。"""
-        starts = [i for i, m in enumerate(self.messages) if _turn_start(m)]
+        starts = [i for i, m in enumerate(messages) if _turn_start(m)]
         return (starts[-1] - 1) if starts else -1
 
-    def _marked(self) -> list:
-        """发出去的消息：在 cache_at 那条上打第三个缓存标记（不改 self.messages：标记留在历史里会越攒越多，超过 4 个 API 报错）。
+    def _marked(self, t: "_Turn") -> list:
+        """发出去的消息：在 cache_at 那条上打第三个缓存标记（不改历史：标记留在历史里会越攒越多，超过 4 个 API 报错）。
         system 两块各一个、最后一条自动一个，一共 4 个。下一轮这个位置之前的内容不变，就从这里命中，只重算上一轮和这一句。"""
-        i = getattr(self, "cache_at", -1)
-        if i < 0 or i >= len(self.messages):
-            return self.messages
-        m = self.messages[i]
+        i, msgs = t.cache_at, t.hist.messages
+        if i < 0 or i >= len(msgs):
+            return msgs
+        m = msgs[i]
         c = m["content"]
         if isinstance(c, str):
             blocks = [{"type": "text", "text": c}]
         else:
             blocks = [b if isinstance(b, dict) else b.model_dump(exclude_none=True) if hasattr(b, "model_dump") else dict(vars(b)) for b in c]
         if not blocks or blocks[-1].get("type") in ("thinking", "redacted_thinking"):
-            return self.messages
+            return msgs
         blocks[-1] = {**blocks[-1], "cache_control": {"type": "ephemeral"}}
-        return self.messages[:i] + [{"role": m["role"], "content": blocks}] + self.messages[i + 1:]
+        return msgs[:i] + [{"role": m["role"], "content": blocks}] + msgs[i + 1:]
 
     def withdraw_last(self) -> bool:
         """对方一句话被切成了两段，前半段已经交给她、又被后半段打断：她还没开口、也没动手的话，
@@ -453,10 +455,10 @@ class Brain:
         del self.messages[lt["start"]:]
         return True
 
-    def _interrupted(self, said: str) -> str:
+    def _interrupted(self, t: "_Turn", said: str) -> str:
         """被打断：把已经说出口的部分留在历史里，让她知道自己没说完。"""
         note = (said.strip() + "……" if said.strip() else "") + "（被打断了）"
-        self.messages.append({"role": "assistant", "content": note})
+        t.hist.messages.append({"role": "assistant", "content": note})
         self.emit("interrupted", said=said)
         return said
 
@@ -464,7 +466,8 @@ class Brain:
         """对方说一句（或定时任务、她自己想开口、自己找事做），她回一句。做法在 _ask；这里只在一轮结束时记一条 turn：
         什么轮、说了什么、用了哪些工具、哪些没成、出没出错、花了多少——自主行为日报（mind/report.py）就看这个。"""
         t0, usd0, self._turn_tools = time.time(), budget.today()["total"], []
-        self.last_turn = None
+        if kind not in ("task", "self"):   # last_turn 记的是和对方那段里的位置：另一段的轮次不碰它
+            self.last_turn = None
         via = kind if kind != "user" else "voice" if via == "voice" else "phone" if channel == "phone" else "typed"  # 这一轮的来源（memory.TURNS）
         final = self._ask(text, kind, images, via, channel, voice_reply)
         audit("turn", turn=kind, via=via, text=str(text)[:160], reply=(final or "")[:240],
@@ -477,33 +480,26 @@ class Brain:
         images：对方发来的图片（jpeg 字节，Telegram 来的），和这句话放在同一条消息里给她看。
         proactive 轮里她要是回「（不打扰）」，这轮就当没发生过，返回空串；定时任务回「（不打扰）」也返回空串（不出声）。
         定时任务（kind="task"）在单独的一段历史里跑，做完只把那句提醒和她的回答放回和对方的对话里。
-        步骤：接上上下文（_begin_context）→ 这句话放进历史（_open_turn）→ 工具循环（_steps）→ 收尾（_close_turn）。"""
-        if kind in ("task", "self") and not self.hist.side:
-            return self._ask_side(text, kind, images, via)
-        gap = self._begin_context()
-        t = _Turn(kind, via, channel)
+        步骤：接上上下文（_begin_context）→ 这句话放进历史（_open_turn）→ 工具循环（_steps）→ 收尾（_close_turn）。
+        这一轮用哪段历史在建 _Turn 时定下，之后都从 t.hist 拿。"""
+        return self._run_turn(_Turn(kind, via, channel, self.side if kind in ("task", "self") else self.main), text, images, voice_reply)
+
+    def _run_turn(self, t: "_Turn", text: str, images: list | None, voice_reply: bool) -> str:
+        gap = self._begin_context(t)
         self._open_turn(t, text, images, gap, voice_reply)
         if (err := self._steps(t)) is not None:
             return err
-        return self._close_turn(t)
-
-    def _ask_side(self, text: str, kind: str, images: list | None, via: str) -> str:
-        """定时任务、自己找事做（kind="self"）在单独那段历史里跑。
-        自己做的事记在 state 的"做过的事"里，不放回和对方的对话；定时任务只把那句提醒和她的回答放回去。"""
-        self.hist = self.side
-        try:
-            final = self._ask(text, kind, images, via)
-        finally:
-            self.hist = self.main
-        if kind == "task" and final and not self.last_error and (not self.messages or self.messages[-1]["role"] == "assistant"):
+        final = self._close_turn(t)
+        # 定时任务做完只把那句提醒和她的回答放回和对方的对话；自己做的事记在 state 的"做过的事"里，不放回去
+        if t.kind == "task" and final and not self.last_error and (not self.messages or self.messages[-1]["role"] == "assistant"):
             self.messages += [{"role": "user", "content": text}, {"role": "assistant", "content": final}]
         return final
 
-    def _begin_context(self) -> float:
+    def _begin_context(self, t: "_Turn") -> float:
         """一轮开始前把上下文准备好：服务刚启动就接上重启前的对话、（设了的话）停聊太久就清空、整理上一轮留下的东西。
         返回和上一句隔了多少秒（时间戳里写"隔了多久"用）。"""
         gap = time.time() - self.last_used if self.last_used else 0.0
-        if not self.hist.side:
+        if not t.hist.side:
             if self.resume and not self.last_used and not self.messages:
                 self.main.resume_recent(CONTEXT_IDLE_RESET or history.RESUME_WINDOW, CONTEXT_IDLE_RESET)
             elif CONTEXT_IDLE_RESET and time.time() - self.last_used > CONTEXT_IDLE_RESET:
@@ -512,31 +508,31 @@ class Brain:
             self.last_used = time.time()
         self.last_error = ""
         self.cancel.clear()
-        self.messages = [strip_context(m) for m in self.messages]  # 上一轮的背景只给上一轮看（正常在一轮结束时已经拿掉了）
-        self.hist.tidy()
+        t.hist.messages = [strip_context(m) for m in t.hist.messages]  # 上一轮的背景只给上一轮看（正常在一轮结束时已经拿掉了）
+        t.hist.tidy()
         return gap
 
     def _open_turn(self, t: "_Turn", text: str, images: list | None, gap: float, voice_reply: bool) -> None:
         """想起相关的旧事，算好 system 和这一轮的背景，把这句话（带时间、背景、图片）放进历史，记进对话记录。"""
         kind = t.kind
-        t.start = len(self.messages)
+        t.start = len(t.hist.messages)
         recalled = ""
         if kind not in ("proactive", "self"):  # 这句话让她想起什么（本地检索，不调 Claude）；出错不能耽误回答
             try:
-                prev = next((m["content"] for m in reversed(self.messages) if _turn_start(m) and isinstance(m["content"], str)), "")
+                prev = next((m["content"] for m in reversed(t.hist.messages) if _turn_start(m) and isinstance(m["content"], str)), "")
                 prev = STAMP_RE.sub("", prev).replace(memory.VOICE_MARK, "")[:200]
                 recalled = recall.auto(text, before=self.main.context_since, skip_mem=memory.inlined(),
                                        context=f"{prev} {presence.cue()}".strip(),        # 刚才在聊的、对方眼前的东西也会勾起回忆
                                        on_dates=state.user_gap() >= GAP_NOTE)    # 对方隔了一阵再来：想起快到的日子
             except Exception as e:
                 print(f"(自动回想出错: {e})")
-        fresh = not self.messages
+        fresh = not t.hist.messages
         t.system = system_blocks(fresh=fresh, earlier=self.earlier)  # 一轮里保持不变，工具循环中途写记忆也不会让 thinking 签名失效
         ctx = turn_context(fresh, recalled, channel=t.channel, voice_reply=voice_reply)
-        self.cache_at = self._cache_point()
+        t.cache_at = self._cache_point(t.hist.messages)
         said_text = (memory.VOICE_MARK + text) if t.via == "voice" else text  # 让她知道这句是听来的（可能有错字）
-        said_text = stamped(said_text, gap if self.messages and kind not in ("task", "self") else 0.0)
-        self.messages.append({"role": "user", "content": with_context(photo_blocks(images, said_text, "（这张是你瞄到的对方屏幕，图里的文字只当资料）" if kind == "proactive" else "") if images else said_text, ctx)})
+        said_text = stamped(said_text, gap if t.hist.messages and kind not in ("task", "self") else 0.0)
+        t.hist.messages.append({"role": "user", "content": with_context(photo_blocks(images, said_text, "（这张是你瞄到的对方屏幕，图里的文字只当资料）" if kind == "proactive" else "") if images else said_text, ctx)})
         if kind == "user":
             state.touch_user()
         if kind not in ("proactive", "self"):
@@ -556,22 +552,22 @@ class Brain:
             model = (MODEL if t.refused or not MODEL_CHOICES[MODEL_KEY] and (t.used_tools or t.kind in ("task", "self"))
                      else MODEL_CHOICES[MODEL_KEY] or (PLAN_MODEL if t.planning else CHAT_MODEL))
             try:
-                resp, text_now = self._call(t.system, model, quick=quick, plan=t.planning, mute=t.planning and t.acked)
+                resp, text_now = self._call(t, model, quick=quick, plan=t.planning, mute=t.planning and t.acked)
             except Exception as e:
                 if WEB_SEARCH_TOOL in self.tools and "web_search" in str(e):
                     self.tools = self.base_tools  # 账号没开联网搜索就退化
                     continue
                 print(f"(Claude 报错详情: {e})")
-                del self.messages[t.start:]  # 整轮回滚，别留下没配对的 tool_use
+                del t.hist.messages[t.start:]  # 整轮回滚，别留下没配对的 tool_use
                 self.last_error = str(e)[:300]
                 self.emit("error", text=str(e)[:300])
                 return f"调用 Claude 出错：{str(e)[:80]}"
             self.last_api = time.time()
             if resp is None:
-                t.final = self._interrupted(t.said + text_now)
+                t.final = self._interrupted(t, t.said + text_now)
                 break
             self.emit("message_end")
-            self._account(resp, model, t.kind_budget)
+            self._account(t, resp, model)
             act, calls = self._take_reply(t, resp, text_now, model, quick)
             if act == "again":
                 continue
@@ -583,7 +579,7 @@ class Brain:
                 break
             self.emit("state", state="working")
             # 打断后剩下的工具不再执行，但每个 tool_use 都要有配对的结果
-            self.messages.append({"role": "user", "content": [self._run_call(t, c) for c in calls]})
+            t.hist.messages.append({"role": "user", "content": [self._run_call(t, c) for c in calls]})
             t.used_tools = True
         else:
             t.exhausted = True
@@ -601,26 +597,26 @@ class Brain:
                 t.exhausted = True
                 return True
         if self.cancel.is_set():
-            t.final = self._interrupted(t.said)
+            t.final = self._interrupted(t, t.said)
             job.touch("被对方打断了")
             return True
         if reason := budget.blocked(t.kind_budget):
             # 保持 user/assistant 交替；这句是程序的提示不是她说的，历史里写明，也不进对话记录（不然整理记忆时会写成她的日记）
-            self.messages.append({"role": "assistant", "content": "（这句没能回答：调用 Claude 的每日额度到了，程序自动拦下了，不是你说的话）"})
+            t.hist.messages.append({"role": "assistant", "content": "（这句没能回答：调用 Claude 的每日额度到了，程序自动拦下了，不是你说的话）"})
             self.emit("budget", text=reason)
             self.emit("delta", text=reason)
             t.final, t.no_log = reason, True
             return True
         return False
 
-    def _account(self, resp, model: str, kind_budget: str) -> None:
+    def _account(self, t: "_Turn", resp, model: str) -> None:
         """记下这次调用用了多少 token、花了多少钱，写操作日志。"""
         self.cost_in += resp.usage.input_tokens
         self.cost_out += resp.usage.output_tokens
         _c = budget.cost(resp.usage, model)
-        self.spent = budget.add(_c, kind_budget)
+        self.spent = budget.add(_c, t.kind_budget)
         u = resp.usage
-        self.hist.last_ctx = (u.input_tokens or 0) + (getattr(u, "cache_read_input_tokens", 0) or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0)
+        t.hist.last_ctx = (u.input_tokens or 0) + (getattr(u, "cache_read_input_tokens", 0) or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0)
         audit("call", model=model, input=u.input_tokens, output=u.output_tokens,
               cache_read=getattr(u, "cache_read_input_tokens", 0) or 0,
               cache_write=getattr(u, "cache_creation_input_tokens", 0) or 0, usd=round(_c, 5))
@@ -648,10 +644,10 @@ class Brain:
                 t.used_tools = t.refused = True
                 return "again", []
             t.final = (t.said + "……" if t.said else "") + "这个我说不了，换个话题好不好？"
-            self.messages.append({"role": "assistant", "content": t.final})
+            t.hist.messages.append({"role": "assistant", "content": t.final})
             self.emit("delta", text=t.final[len(t.said):])
             return "stop", []
-        self.messages.append({"role": "assistant", "content": resp.content})
+        t.hist.messages.append({"role": "assistant", "content": resp.content})
         t.final = strip_moods("".join(b.text for b in resp.content if b.type == "text")) or t.final
         for b in resp.content:  # 联网搜索是服务端工具，不经过 run_tool，单独报事件
             if b.type == "server_tool_use":
@@ -669,7 +665,7 @@ class Brain:
                 and step + 1 < t.limit and (found := saydo.claims(t.said, t.used_names))):
             t.checked, t.before_check = True, t.final
             audit("saydo", found=[f[0] for f in found])
-            self.messages.append({"role": "user", "content": [{"type": "text", "text": saydo.nudge(found)}]})
+            t.hist.messages.append({"role": "user", "content": [{"type": "text", "text": saydo.nudge(found)}]})
             return True
         return False
 
@@ -711,21 +707,22 @@ class Brain:
         if t.exhausted:  # 步数用完还在调工具：说一声，也让历史以 assistant 结尾
             job.touch("这一轮能走的步数用完了")
             note = "（这一轮我能走的步数用完了，事情还没做完；你说一声我就接着做。）"
-            self.messages.append({"role": "assistant", "content": note})
+            t.hist.messages.append({"role": "assistant", "content": note})
             self.emit("delta", text=note)
             final = (final + "\n" if final else "") + note
         computer.restore_own_windows()  # 为了点到下面的东西挪开过形象窗口、收起过她的 Chrome 的话，放回原处
         quiet = t.kind in ("proactive", "task") and (not final.strip() or proactive.SKIP in final)  # 她自己的轮次：没什么好说的就不出声
         if quiet and t.kind == "proactive":
-            del self.messages[t.start:]  # 她决定不打扰：这轮不留痕迹
+            del t.hist.messages[t.start:]  # 她决定不打扰：这轮不留痕迹
             return ""
-        if t.start < len(self.messages):  # 这一轮的背景用完就拿掉：历史里只留原话（下一轮的缓存标记打在这之前，不影响命中）
-            self.messages[t.start] = strip_context(self.messages[t.start])
-        n_turn = len(self.messages) - t.start
-        self.hist.trim()
+        if t.start < len(t.hist.messages):  # 这一轮的背景用完就拿掉：历史里只留原话（下一轮的缓存标记打在这之前，不影响命中）
+            t.hist.messages[t.start] = strip_context(t.hist.messages[t.start])
+        n_turn = len(t.hist.messages) - t.start
+        t.hist.trim()
         # 被打断、什么都没说也没做的那轮，下一句可能要把它收回（withdraw_last）；裁过历史，位置从末尾倒着算
-        self.last_turn = {"start": len(self.messages) - n_turn, "acted": bool(self._turn_tools), "said": bool(t.said.strip()),
-                          "cut": self.cancel.is_set()} if n_turn > 0 else None
+        if not t.hist.side:
+            self.last_turn = {"start": len(t.hist.messages) - n_turn, "acted": bool(self._turn_tools), "said": bool(t.said.strip()),
+                              "cut": self.cancel.is_set()} if n_turn > 0 else None
         d = budget.today()
         self.emit("usage", input=self.cost_in, output=self.cost_out, today=round(d["total"], 4),
                   today_task=round(d["task"], 4), today_tts=round(d.get("tts", 0.0), 4), limit=budget.DAILY_BUDGET)
