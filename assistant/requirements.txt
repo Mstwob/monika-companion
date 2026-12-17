@@ -10,7 +10,7 @@ edge-tts==7.4.2        # 免费的朗读（豆包、MiniMax 用标准库直接�
 
 # 可选：本地唤醒模型（MONIKA_WAKE=1 喊名字唤醒时才用；默认只用快捷键，用不到）。模型文件另外下载
 faster-whisper==1.2.1
-# 可选：回想时的向量检索（没装就只按关键词）。模型 Xenova/bge-small-zh-v1.5 另外下载，命令见 CLAUDE.md
+# 可选：回想时的向量检索（没装就只按关键词）。模型另外下载（约 100MB）：hf download Xenova/bge-small-zh-v1.5 tokenizer.json onnx/model.onnx
 onnxruntime==1.32.0
 tokenizers==0.23.3
 

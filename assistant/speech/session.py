@@ -10,7 +10,7 @@ from concurrent.futures import Future
 
 import numpy as np
 
-from speech import listen, turn, voice
+from speech import ack, listen, turn, voice
 from config import AUTO_FOLLOW, BARGE_IN, END_MAX, END_SILENCE, FOLLOWUP_SECONDS, MERGE_WAIT, RUNTIME, WAKE_MAX_LEN, WAKE_UPLOADS, WAKE_WORD
 
 
@@ -98,6 +98,22 @@ class VoiceSession:
                 self.speaker.hold_until = t0 + MERGE_WAIT
         threading.Thread(target=run, daemon=True, name="turn-hold").start()
 
+    def _ack_later(self, fut: Future, cmd: str, t0: float) -> None:
+        """交话 ACK_DELAY 秒后她还没出声、也没在等对方接着说：先应一声（speech/ack.py）。"""
+        if not ack.ACK or self.speaker is None or not hasattr(self.speaker, "play_clip"):
+            return
+
+        def run():
+            time.sleep(ack.ACK_DELAY)
+            sp = self.speaker
+            if fut.done() or sp.busy or sp.sounded_since(t0) or getattr(sp, "hold_until", 0) > time.time():
+                return
+            text = ack.choose(cmd)
+            path = ack.clip(text)
+            if path:
+                sp.play_clip(path, text)
+        threading.Thread(target=run, daemon=True, name="ack").start()
+
     def _echo_risk(self, audio) -> bool:
         """没有回声消除时，这段录音录的时候她在出声：录到的可能是她自己。"""
         if self.barge_in or self.speaker is None:
@@ -149,6 +165,7 @@ class VoiceSession:
         if not os.environ.get("GROQ_API_KEY"):
             self.emit("error", text="没有 GROQ_API_KEY，语音没开。填进 .env 后重启服务。")
             return
+        ack.prepare()  # "嗯……"这些短音提前合成好（已有的跳过）
         delay = 3
         while True:
             t0 = time.time()
@@ -352,6 +369,7 @@ class VoiceSession:
         self.handed = {"cmd": cmd, "t": time.time(), "box": None if prev else box}
         fut = self.submit(cmd, "voice", **({"merge": True} if prev else {}))
         self._hold_if_unfinished(self.handed["box"], fut, self.handed["t"])
+        self._ack_later(fut, cmd, self.handed["t"])
         if WAKE_WORD:
             pending = self._listen_during(fut)
         else:

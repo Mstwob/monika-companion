@@ -5,7 +5,8 @@
   night     0:30–5:00 对方还在电脑前：催睡，一晚一次
   feeling   心里的难过/委屈/担心还挺明显、已经过了一个半小时：想说就说说，一天一次
   followup  有惦记着、到时间该问的事（consolidate 写进 state 的 followups）
-  want      她自己想跟对方说/给对方看的事到时间了（state 的 wants，kind=say）
+  want      她自己想跟对方说/给对方看的事到时间了（state 的 wants，kind=say）；提了没说成的隔 3 小时再提，3 次放下，过时的放下
+  watch     对方放同一个视频/歌好几分钟了：问一句要不要陪着一起看/听（同一个只问一次；TA 说好她才 together start）
   morning   6–11 点对方离开 5 小时以上后刚回来、今天还没说过话：打个招呼，一天一次
   miss      很久没说话，对方一直在电脑前（平常 3 小时；心情好时 2 小时，闹别扭时 5 小时）
 另外 self_reason：对方不在电脑前时，她自己去做一件想做的事（wants 里 kind=do），一天最多 MONIKA_SELF_MAX 次（默认 2），
@@ -30,8 +31,25 @@ SKIP = "不打扰"
 FOLLOWUP_DAYS = 3  # 惦记的事到点后这么多天内会主动问；再久就只留在「你惦记着」里，聊到了再问
 
 
-def reason(now: dt.datetime, st: dict, pres: dict) -> tuple[str, str] | None:
-    """该不该开口。返回 (规则名, 原因)，不该就 None。"""
+WATCH_AFTER = 180  # 对方放同一个视频/歌这么多秒以后，她才问要不要一起看
+_watch: dict = {"what": "", "since": None}  # 对方正在放的东西、从什么时候开始放的（只在内存里）
+MEDIA_RE = re.compile(r"^(.+?) 在放：(.+)$")
+
+
+def _watching(now: dt.datetime, media: str, st: dict) -> str:
+    """对方在放的东西已经放了 WATCH_AFTER 秒、今天还没为它问过、也没在陪看：返回它（"播放器：标题"），否则空。"""
+    m = MEDIA_RE.match((media or "").split("；")[0])
+    what = f"{m.group(1)}：{m.group(2)}" if m else ""
+    if what != _watch["what"]:
+        _watch.update(what=what, since=now)
+        return ""
+    if not what or state.together(now, st) or (st.get("proactive") or {}).get("watch") == what:
+        return ""
+    return what if (now - _watch["since"]).total_seconds() >= WATCH_AFTER else ""
+
+
+def reason(now: dt.datetime, st: dict, pres: dict, media: str = "") -> tuple[str, str] | None:
+    """该不该开口。返回 (规则名, 原因)，不该就 None。media：对方电脑上在放什么（senses._media 的格式）。"""
     pr = st.get("proactive") or {}
     day = now.date().isoformat()
     if MAX_PER_DAY <= 0 or not pres.get("active"):
@@ -57,6 +75,10 @@ def reason(now: dt.datetime, st: dict, pres: dict) -> tuple[str, str] | None:
             return "followup", f"你一直惦记着这件事，现在可以问了：{f['text']}"
     for w in state.due_wants("say", now, st):
         return "want", f"你一直想跟对方说/给对方看：{w['text']}"
+    if what := _watching(now, media, st):
+        player, _, title = what.partition("：")
+        return "watch", (f"对方在 {player} 上放「{title}」已经好几分钟了。你可以像在旁边的人那样，自然地问一句要不要你陪着一起看/听"
+                         "（TA 说好再用 together start；别自己开始）。对方看得正专心、或者你觉得这会儿插话不合适，就不打扰")
     talked_today = st.get("last_user_at", "")[:10] == day
     if (6 <= now.hour < 11 and not talked_today and pr.get("morning") != day
             and pres.get("back_after", 0) >= 5 * 3600 and pres.get("back_ago", 1e9) < 1800):
@@ -80,7 +102,11 @@ def mark(kind: str, why: str, now: dt.datetime) -> None:
         pr.update(count=pr.get("count", 0) + 1, last_at=now.strftime(state.FMT))
         if kind in ("night", "morning", "feeling"):
             pr[kind] = day
+        if kind == "watch":
+            pr["watch"] = _watch["what"]  # 同一个视频/歌只问一次
         state.save(d)
+    if kind == "want":
+        state.tried_want(why, now)
 
 
 def asked(text: str) -> None:

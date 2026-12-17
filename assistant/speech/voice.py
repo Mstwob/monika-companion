@@ -11,6 +11,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -473,6 +474,11 @@ class Splitter:
         return [piece] if piece else []
 
 
+class Clip(str):
+    """提前合成好的短音（speech/ack.py 的"嗯……"）：放的时候 on_start 收到的是它，服务据此只动嘴、不出字、不算首句耗时。"""
+    clip = True
+
+
 class Speaker:
     """按句排队朗读：合成线程提前合成下一句，播放线程按顺序放。stop() 立刻停下并清空队列。"""
 
@@ -500,6 +506,14 @@ class Speaker:
         with self.cond:
             self.pending += 1
             self.synth_q.put((self.gen, text))
+
+    def play_clip(self, path: str, text: str) -> None:
+        """放一个现成的音频文件（不合成），排在队列里。播放线程放完会删文件，所以放的是一份拷贝。"""
+        tmp = tempfile.mktemp(suffix=os.path.splitext(path)[1] or ".mp3")
+        shutil.copyfile(path, tmp)
+        with self.cond:
+            self.pending += 1
+            self.play_q.put((self.gen, tmp, Clip(text)))
 
     def stop(self) -> None:
         with self.cond:

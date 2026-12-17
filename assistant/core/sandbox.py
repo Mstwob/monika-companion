@@ -25,13 +25,14 @@ import config
 ENABLED = os.environ.get("MONIKA_SANDBOX", "1") != "0" and bool(shutil.which("bwrap"))
 HOME = Path.home()
 # 命令里看不到的（不存在的就跳过）。目录盖成空的，文件换成空文件
-HIDE = [config.BASE / ".env", config.RUNTIME, config.DATA / "chrome",
+HIDE = [config.BASE / ".env", config.RUNTIME, config.BROWSER_PROFILE,
         *(HOME / p for p in (
             ".ssh", ".gnupg", ".config/monika", ".password-store", ".local/share/keyrings", ".aws", ".docker", ".kube",
             ".netrc", ".git-credentials", ".pypirc", ".npmrc", ".config/gh", ".config/anthropic", ".claude", ".claude.json",
             ".config/Claude", ".codex", ".gemini", ".config/ChatGPT", ".local/share/TelegramDesktop",
             ".mozilla", ".config/google-chrome", ".config/chromium", ".config/BraveSoftware", ".config/microsoft-edge"))]
-READONLY = [config.BASE.parent, HOME / "project/monika-oss"]  # 代码目录（私有版、公开副本）
+# 代码目录只读；别的也想只读的目录写在 MONIKA_SANDBOX_READONLY 里（冒号分隔）
+READONLY = [config.BASE.parent, *(Path(p).expanduser() for p in os.environ.get("MONIKA_SANDBOX_READONLY", "").split(":") if p)]
 KEEP_RUNTIME = ("pipewire-0", "pipewire-0-manager", "pulse")  # $XDG_RUNTIME_DIR 里放回来的：只有声音
 DROP_ENV = ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "HYPRLAND_INSTANCE_SIGNATURE", "SSH_AUTH_SOCK",
             "GPG_AGENT_INFO", "XAUTHORITY", "AT_SPI_BUS_ADDRESS")

@@ -20,6 +20,7 @@
   message_end {}                         一次生成结束（后面可能接工具调用和下一段）
   朗读的轮次里 delta 按整句推，开始念哪句才推哪句；reply 等念完才发
   reply    {text}                        这轮最终回答（完整文字）
+  ack      {text, seconds, env}          对方说完她还没开口时先应的一声（"嗯……"，speech/ack.py）：只对嘴型，不出字
   tool     {name, detail}                调用了工具（命令内容 / 输入的文字 / 搜索词）
   memory   {action, name, description?}  读 / 写 / 忘记记忆
   confirm  {id, description}             风险操作等确认，客户端回 confirm
@@ -313,6 +314,10 @@ class Monika(VoiceSession):
 
     def _on_speak_start(self, text: str) -> None:
         self.emit("state", state="speaking")
+        if getattr(text, "clip", False):  # 先应的那一声（speech/ack.py）：只动嘴，不出字、不算首句出声
+            sound = getattr(self.speaker, "last", None) or (0.0, [])
+            self.emit("ack", text=str(text), seconds=round(sound[0], 2), env=sound[1])
+            return
         first, self.on_first_sound = self.on_first_sound, None
         if first:
             first()
@@ -456,6 +461,8 @@ class Monika(VoiceSession):
             return False
         import datetime
         now = now or datetime.datetime.now()
+        if gone := state.prune_wants(now):  # 过时的、提了几次都没说成的想做的事：放下
+            audit("wants_pruned", wants=[g[:60] for g in gone])
         st, snap = state.load(), presence.snapshot()
         if t := proactive.together_reason(now, st, snap):  # 陪对方一起看：隔几分钟瞄一眼当前窗口
             state.mark_together(now)
@@ -464,7 +471,7 @@ class Monika(VoiceSession):
             audit("together", n=t.get("n", 0) + 1, shot=bool(img))
             self.submit(proactive.together_prompt(t, media, shot=bool(img)), "proactive", images=[img] if img else None, together=True)
             return True
-        hit = proactive.reason(now, st, snap)
+        hit = proactive.reason(now, st, snap, senses.snapshot().get("media", ""))
         if not hit:
             if want := proactive.self_reason(now, st, snap):  # 对方不在：她自己去做一件想做的事，或者自己去网上逛逛
                 proactive.mark_self(now, want.get("kind", "do"))

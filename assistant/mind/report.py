@@ -6,8 +6,8 @@ Brain.ask 在每轮结束时记一条 turn（什么轮、回答、用了哪些�
 
 用法（在 assistant/ 下）：
   .venv/bin/python -m mind.report            # 今天
-  .venv/bin/python -m mind.report 2026-12-14 # 某一天
-  .venv/bin/python -m mind.report --days 14  # 最近 14 天的汇总（新功能有没有人用、可不可靠：CLAUDE.md「控制技术债」）
+  .venv/bin/python -m mind.report YYYY-MM-DD # 某一天
+  .venv/bin/python -m mind.report --days 14  # 最近 14 天的汇总（新功能有没有人用、可不可靠）
 """
 import collections
 import datetime as dt
@@ -131,7 +131,7 @@ def day(day: str, log_dir: Path | None = None) -> str:
             f"自己去做事 {cnt['self_start']} 次、陪看瞄了 {cnt['together']} 次（说话 {sum(1 for t in watch if t.get('reply'))}）、"
             f"定时任务 {cnt['task']} 次、发到手机 {len(shared)} 条；自主轮次花费 ${usd:.3f}。")
     if any(t.get("missing") for t in turns) and not any(r.get("kind") == "turn" for r in recs):
-        head += "\n（这一天还没有每轮结果的记录——2026-12-14 才开始记，只看得到起因。）"
+        head += "\n（这一天还没有每轮结果的记录（那时还没开始记），只看得到起因。）"
     parts = [head]
     sections = [("主动开口", pro, lambda t: f"[{(t.get('cause') or {}).get('rule', '?')}] {(t.get('cause') or {}).get('why', '')[:80]}"),
                 ("自己去做的事", self_, lambda t: f"想做：{(t.get('cause') or {}).get('want', '（没记下起因）')[:80]}"),

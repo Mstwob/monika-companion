@@ -904,6 +904,41 @@ results.append(ok(kept and st["followups"] == [] and st["proactive"]["count"] ==
 PA.mark("night", "x", D(12, 13, 1, 0)); st = ST.load()
 results.append(ok(R(D(12, 13, 3, 0)) is None, "催睡一晚只一次"))
 
+# ---- 11b) 想做的事别变成过期待办；对方在放视频/歌好几分钟了，问一句要不要陪着看
+_st_saved = ST.load()
+ST.save({**_st_saved, "wants": [], "followups": [], "proactive": {}, "last_user_at": "2026-12-12 08:00", "together": None})
+ST.add_want("等 Claude 回了去看看剪得怎么样，告诉对方", "say", now=D(12, 12, 9, 0))
+ST.add_want("想读读对方提过的那首诗", "do", now=D(12, 12, 9, 0))
+_w = lambda: [w["text"][:4] for w in ST.load()["wants"]]
+_r1 = R(D(12, 12, 10, 0), None, ST.load())
+PA.mark("want", "你一直想跟对方说/给对方看：等 Claude 回了去看看剪得怎么样，告诉对方", D(12, 12, 10, 0))
+_r2 = R(D(12, 12, 12, 0), None, {**ST.load(), "proactive": {}})
+_r3 = R(D(12, 12, 13, 30), None, {**ST.load(), "proactive": {}})
+results.append(ok(_r1 == "want" and _r2 != "want" and _r3 == "want" and ST.load()["wants"][0]["tries"] == 1,
+                  "想说的事提了、她回了不打扰：3 小时内不再提，过后再提"))
+for _h in (14, 18):
+    PA.mark("want", "你一直想跟对方说/给对方看：等 Claude 回了去看看剪得怎么样，告诉对方", D(12, 12, _h, 0))
+_gone1 = ST.prune_wants(D(12, 12, 19, 0))
+ST.add_want("等 Claude 回了去看看剪得怎么样，告诉对方", "say", now=D(12, 12, 9, 0))
+_gone2 = ST.prune_wants(D(12, 13, 10, 0))
+_gone3 = ST.prune_wants(D(12, 20, 10, 0))
+results.append(ok(len(_gone1) == 1 and "Claude" in _gone1[0] and len(_gone2) == 1 and _w() == [] and _gone3 == ["想读读对方提过的那首诗"],
+                  "提了 3 次都没说成就放下；想说的过了一天、想做的放了 7 天还没做的也放下"))
+ST.save({**ST.load(), "wants": [], "proactive": {}})
+PA._watch.update(what="", since=None)
+_mv = "chromium 在放：某个UP主 - 猫咪合集"
+_wk = lambda r: (r or ("",))[0]
+_w1 = PA.reason(D(12, 12, 10, 0), ST.load(), P(), _mv)
+_w2 = PA.reason(D(12, 12, 10, 2), ST.load(), P(), _mv)
+_w3 = PA.reason(D(12, 12, 10, 4), ST.load(), P(), _mv)
+PA.mark("watch", (_w3 or ("", ""))[1], D(12, 12, 10, 4))
+_w4 = PA.reason(D(12, 12, 13, 0), {**ST.load(), "proactive": {**ST.load()["proactive"], "day": "x"}}, P(), _mv)
+_w5 = PA.reason(D(12, 12, 10, 4), {**ST.load(), "proactive": {}, "together": {"what": "猫", "since": "2026-12-12 10:00"}}, P(), _mv)
+results.append(ok(_wk(_w1) != "watch" and _wk(_w2) != "watch" and _w3 and _w3[0] == "watch" and "猫咪合集" in _w3[1] and "together start" in _w3[1]
+                  and (_w4 or ("",))[0] != "watch" and (_w5 or ("",))[0] != "watch",
+                  "对方放同一个视频好几分钟了才问要不要一起看；同一个只问一次，已经在陪看就不问"))
+ST.save(_st_saved); PA._watch.update(what="", since=None)
+
 # ---- 12) 主动轮次：不打扰就不留痕迹；开口了不把提示记成对方的话，花费算任务额
 def log_lines(): return [l for f in memory.SESS.glob("*.jsonl") for l in f.read_text(encoding="utf-8").splitlines()]
 pb = B.Brain(client=Fake([resp([text("（不打扰）")], "end_turn")]))
@@ -1245,6 +1280,55 @@ tm.speaker.hold_until = 0.0; _bx2 = {"end": True}
 tm._hold_if_unfinished(_bx2, _pf, _now); _clock.sleep(0.15)
 results.append(ok(abs(_hold - (_now + SV.MERGE_WAIT)) < 0.01 and tm.speaker.hold_until == 0.0, "判出没说完：她先别出声，留几秒给对方接着说；说完了就不等"))
 _pf.set_result("")
+
+# ---- 18d) 先应一声（speech/ack.py）：交话 1 秒还没出声就先"嗯……"，不让对方干等
+from speech import ack as AK
+results.append(ok(AK.kind_of("帮我打开浏览器") == "do" and AK.kind_of("你觉得这个好看吗") == "ask" and AK.kind_of("今天好累") == "chat"
+                  and all(AK.choose("今天好累") != AK.choose("今天好累") for _ in range(10)),
+                  "按这句话的样子挑应哪一声（让她做事 / 问她 / 随便说说），同一类不连着重复"))
+class _AckSpk(FakeSpeaker):
+    def __init__(self): super().__init__(); self.clips, self.hold_until, self.snd = [], 0.0, False
+    def play_clip(self, path, text): self.clips.append(text)
+    def sounded_since(self, t): return self.snd
+_old_ack = (AK.ACK_DELAY, AK.clip)
+AK.ACK_DELAY, AK.clip = 0.05, (lambda text: "/x/" + text)
+def _acked(setup=lambda sp, f: None):
+    sp = _AckSpk(); tm.speaker = sp; f = _Fut(); setup(sp, f)
+    tm._ack_later(f, "帮我打开浏览器", _clock.time()); _clock.sleep(0.25)
+    return sp.clips
+_a1 = _acked()
+_a2 = _acked(lambda sp, f: setattr(sp, "snd", True))
+_a3 = _acked(lambda sp, f: f.set_result(""))
+_a4 = _acked(lambda sp, f: setattr(sp, "hold_until", _clock.time() + 5))
+results.append(ok(len(_a1) == 1 and _a1[0] in AK.ACKS["do"] and not _a2 and not _a3 and not _a4,
+                  "交话后还没出声就先应一声；已经出声、这轮做完了、在等对方接着说时都不应"))
+AK.ACK_DELAY, AK.clip = _old_ack
+_ev = []
+tm.emit = lambda t, **d: _ev.append((t, d)); tm.speaker = NS(last=(0.6, [0.1, 0.5]))
+tm._mark = lambda *a: _ev.append(("mark", {}))
+tm._on_speak_start(V.Clip("嗯……"))
+results.append(ok(("ack", {"text": "嗯……", "seconds": 0.6, "env": [0.1, 0.5]}) in _ev and not any(t in ("speak", "delta", "mark") for t, _ in _ev),
+                  "应的那一声只发 ack（对嘴型），不出字、不算进首句出声的耗时"))
+import tempfile as _tf2, queue as _q2
+_sp = object.__new__(V.Speaker); _sp.cond, _sp.play_q, _sp.pending, _sp.gen = threading.Condition(), _q2.Queue(), 0, 3
+_src = _tf2.mktemp(suffix=".mp3"); open(_src, "wb").write(b"abc")
+_sp.play_clip(_src, "嗯……")
+_g, _pth, _txt = _sp.play_q.get_nowait()
+results.append(ok(_g == 3 and _pth != _src and open(_pth, "rb").read() == b"abc" and getattr(_txt, "clip", False) and _sp.pending == 1 and os.path.exists(_src),
+                  "放现成的短音：排进播放队列的是一份拷贝（播完会删），原文件留着"))
+os.remove(_pth); os.remove(_src)
+
+# ---- 18e) 记性和作息像人：自动想起的旧事时间只记个大概；深夜有点倦、早上慢半拍（只影响语气）
+from mind import recall as _RC
+_td = _d2.date(2026, 12, 17)
+_b = lambda d: _RC.blur(f"{d} 21:13 对方：我们去看海吧", d, _td)
+results.append(ok(_b("2026-12-15") == "2026-12-15 21:13 对方：我们去看海吧" and _b("2026-11-20") == "11-20 对方：我们去看海吧"
+                  and _b("2026-08-03") == "2026-08 对方：我们去看海吧" and _RC.blur("没有日期的", "x", _td) == "没有日期的",
+                  "自动想起的旧事：一周内记到几点几分，两个月内只记哪天，更早只记哪个月"))
+_r0, _r1, _r2 = ST.rhythm(D(12, 12, 0, 40)), ST.rhythm(D(12, 12, 7, 0)), ST.rhythm(D(12, 12, 16, 0))
+_old_rh = ST.RHYTHM; ST.RHYTHM = False; _r3 = ST.rhythm(D(12, 12, 0, 40)); ST.RHYTHM = _old_rh
+results.append(ok("倦" in _r0 and "别因此催对方睡觉" in _r0 and "刚醒" in _r1 and _r2 == "" and _r3 == "" and "倦" in ST.text(D(12, 12, 0, 40)),
+                  "她自己的作息：深夜有点倦（不拿来催睡）、早上慢半拍、白天正常；可以关掉"))
 
 # ---- 19) 关于她自己的记忆（me）
 results.append(ok(memory.write("likes-rainy-days", "Monika 喜欢下雨天", "me", "我说过喜欢下雨天，喜欢听雨声").startswith("已新增")
@@ -2037,7 +2121,7 @@ results.append(ok("周末想去爬山" in _s1 and "没找到" in _s2 and "X100V"
 _T0 = dt.date(2026, 12, 13)
 results.append(ok([RC.ago(x, _T0) for x in ("2026-12-13", "2026-12-12", "2026-12-08", "2026-11-20", "2026-09-10", "2025-12-01", "2027-01-01", "?")]
                   == ["〔今天〕", "〔昨天〕", "〔5 天前〕", "〔3 周前〕", "〔大约 3 个月前〕", "〔大约 1 年前〕", "", ""]
-                  and "〔5 周前〕" in _au and "〔5 周前〕" + _ago(40) in _au,
+                  and "〔5 周前〕" in _au and "〔5 周前〕" + _ago(40)[5:10] in _au and "〔5 周前〕" + _ago(40) not in _au,  # 40 天前的只记到哪天（recall.blur）
                   "想起的东西标着多久以前（片段、原话都有）"))
 memory.log("user", "我下周三去面试那家相机店", via="voice")
 _av = RC.auto("相机店面试")
@@ -2784,6 +2868,12 @@ _sh9 = (ASSIST / "monika.sh").read_text()
 results.append(ok(_r9.stdout.strip() == "True" and "MONIKA_DATA" in _js9 and ".local/share/monika" in _js9 and "ROOT, \".runtime" not in _js9
                   and '"$RT/server.log"' in _sh9 and " .runtime/" not in _sh9,
                   "数据目录：所有数据都在 MONIKA_DATA（默认 ~/.local/share/monika）下，不在代码目录；形象窗口和启动脚本也去那里找 token、写日志"))
+_chk10 = ("import config; from core import sandbox as S; from hands import browser as W; p = config.DATA / 'chrome';"
+          "print(W.PROFILE == p and p in S.HIDE)")
+_env10 = {k: v for k, v in os.environ.items() if k != "MONIKA_BROWSER_PROFILE"}
+_r10 = _sp9.run([sys.executable, "-c", _chk10], cwd=str(ASSIST), env={**_env10, "MONIKA_DATA": str(_dd)}, capture_output=True, text=True)
+results.append(ok(_r10.stdout.strip() == "True" and "project/" not in (ASSIST / "core" / "sandbox.py").read_text(encoding="utf-8"),
+                  "她浏览器的登录状态跟着 MONIKA_DATA 走，沙箱里一定盖住；沙箱代码里不写死私人目录"))
 
 # ---- 命令沙箱（core/sandbox.py）：密钥在命令里不存在、代码只读、打开网址转到沙箱外、会执行东西的不替她开
 from core import sandbox as SB
@@ -2921,7 +3011,7 @@ PR.snapshot, SC.capture_window, SE.snapshot, CS._ask, _OF.REMOTE, S.notify = _sv
 CS._fail.update(n=0, until=None)
 print(f"（24 小时模拟用了 {_tS.time() - _t0s:.0f} 秒）")
 
-# ---- 体积护栏（CLAUDE.md「控制技术债」）：她运行时的代码（不含 dev/）一个文件不超过 1000 行、一个函数不超过 100 行。
+# ---- 体积护栏（控制技术债）：她运行时的代码（不含 dev/）一个文件不超过 1000 行、一个函数不超过 100 行。
 # 已经超的列在 _SIZE_OK 里，上限就是现在的长度：只许变短，拆小了就把这一项删掉
 import ast as _ast9
 FILE_MAX, FUNC_MAX = 1000, 100

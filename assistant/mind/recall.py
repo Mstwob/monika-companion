@@ -57,6 +57,21 @@ def grams(text: str) -> list[str]:
 
 
 # ---------------------------------------------------------------- 文档
+STAMP_RE = re.compile(r"(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d:\d\d))?")
+
+
+def blur(show: str, date: str, today: dt.date | None = None) -> str:
+    """自动想起来的东西，时间记得像人一样粗：一周内到几点几分，两个月内只到哪天，再早只到哪个月。
+    只用在 auto（每轮自动想起的）；search_memory 照旧给精确时间（拿不准时她去查原话）。"""
+    try:
+        n = ((today or memory._today()) - dt.date.fromisoformat(str(date)[:10])).days
+    except ValueError:
+        return show
+    if n <= 7:
+        return show
+    return STAMP_RE.sub(lambda m: f"{m.group(2)}-{m.group(3)}" if n <= 60 else f"{m.group(1)}-{m.group(2)}", show, count=1)
+
+
 def ago(date: str, today: dt.date | None = None) -> str:
     """「〔3 天前〕」这样的远近标记（她不用自己拿日期算；越远的越说成大概）。日期不对返回空串。"""
     try:
@@ -433,10 +448,10 @@ def _show(picked: dict) -> list[str]:
         lines = [_mem_full(n) for n in names] + [_mem_full(n) for n in linked[:3] if (memory.MEM / f"{n}.md").exists()]
         parts.append("记忆：\n" + "\n".join(l for l in lines if l))
     if eps := picked.get("ep"):
-        parts.append("以前聊过的片段：\n" + "\n".join("- " + _ep_show(r["doc"], r["q"]) for r in eps))
+        parts.append("以前聊过的片段：\n" + "\n".join("- " + blur(_ep_show(r["doc"], r["q"]), r["doc"]["date"]) for r in eps))
     for kind, title in (("old", "以前的说法 / 已经过期的近况（现在不一定还对，只当背景）"), ("diary", "更早的日记"), ("talk", "当时的原话")):
         if got := picked.get(kind):
-            parts.append(title + "：\n" + "\n".join("- " + ago(r["doc"]["date"]) + r["doc"]["show"] for r in got))
+            parts.append(title + "：\n" + "\n".join("- " + ago(r["doc"]["date"]) + blur(r["doc"]["show"], r["doc"]["date"]) for r in got))
     return parts
 
 

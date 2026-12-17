@@ -22,9 +22,10 @@ import threading
 import time
 from pathlib import Path
 
+import config
 from perception import screen
 
-PROFILE = Path(os.environ.get("MONIKA_BROWSER_PROFILE") or Path.home() / ".local/share/monika/chrome")
+PROFILE = config.BROWSER_PROFILE
 CHROMES = ("google-chrome-stable", "google-chrome", "chromium", "chromium-browser", "brave", "microsoft-edge-stable")
 HEADLESS = os.environ.get("MONIKA_BROWSER_HEADLESS") == "1"   # 测试用：不出窗口
 ENABLED = os.environ.get("MONIKA_BROWSER", "1") != "0"

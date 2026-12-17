@@ -10,8 +10,8 @@
   **丢了密钥文件，备份就打不开**，所以它要另外存一份（密码管理器）。gpg 用单独的目录（GNUPG），不碰用户自己的钥匙串。
 - 仓库里只有一个文件 monika-data.tar.gz.gpg，每次覆盖；以前的版本在 git 历史里。
 - 什么时候：每次整理完记忆后调 maybe_push()：离上次推送超过 HOURS 小时、内容又变了才推。也可以手动：
-    .venv/bin/python offsite.py              立刻推一次（内容没变就不推）
-    .venv/bin/python offsite.py --restore 目录   把仓库里最新的备份解密、解到这个目录（目录要是空的；不会覆盖正在用的数据）
+    .venv/bin/python -m mind.offsite              立刻推一次（内容没变就不推）
+    .venv/bin/python -m mind.offsite --restore 目录   把仓库里最新的备份解密、解到这个目录（目录要是空的；不会覆盖正在用的数据）
 没设 REMOTE（.env 的 MONIKA_BACKUP_REMOTE）或者没有密钥文件时什么都不做。
 """
 import gzip

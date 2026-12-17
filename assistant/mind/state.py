@@ -262,11 +262,51 @@ def drop_want(key: str, done: str = "", now: dt.datetime | None = None) -> str:
     return f"好，不做了：{hit['text']}"
 
 
+WANT_RETRY_H = 3    # 想说的事提出来、她却回了"不打扰"：隔这么多小时再提
+WANT_TRIES = 3      # 提了这么多次都没说成就放下
+WANT_SAY_DAYS = 1   # 想说的事过了时间这么多天还没说：多半已经过时（"等 Claude 回了去看看"这种），放下
+WANT_DO_DAYS = 7    # 想做的事放这么多天还没做，放下
+
+
 def due_wants(kind: str, now: dt.datetime | None = None, d: dict | None = None) -> list[dict]:
+    """到时间、没过时、最近没刚提过的想做/想说的事。"""
     now = now or dt.datetime.now()
     d = d if d is not None else load()
     stamp = now.strftime(FMT)
-    return [w for w in d.get("wants", []) if w.get("kind") == kind and w.get("after", "") <= stamp]
+    retry = (now - dt.timedelta(hours=WANT_RETRY_H)).strftime(FMT)
+    return [w for w in d.get("wants", []) if w.get("kind") == kind and w.get("after", "") <= stamp
+            and w.get("tried", "") <= retry and w not in _stale(d.get("wants", []), now)]
+
+
+def _stale(wants: list, now: dt.datetime) -> list:
+    cut = {"say": (now - dt.timedelta(days=WANT_SAY_DAYS)).strftime(FMT), "do": (now - dt.timedelta(days=WANT_DO_DAYS)).strftime(FMT)}
+    return [w for w in wants if w.get("tries", 0) >= WANT_TRIES
+            or ("" < w.get("after", "") < cut.get(w.get("kind"), cut["say"]))]  # 没写时间的不算过时
+
+
+def prune_wants(now: dt.datetime | None = None) -> list[str]:
+    """放下过时的、提了好几次都没说成的。返回放下了哪些（文字）。"""
+    now = now or dt.datetime.now()
+    with _lock:
+        d = load()
+        old = _stale(d.get("wants", []), now)
+        if not old:
+            return []
+        d["wants"] = [w for w in d["wants"] if w not in old]
+        save(d)
+    return [w["text"] for w in old]
+
+
+def tried_want(text: str, now: dt.datetime | None = None) -> None:
+    """主动开口提了这件想说的事（不管她最后说没说）：记一次，WANT_RETRY_H 小时内不再提，提满 WANT_TRIES 次放下。"""
+    now = now or dt.datetime.now()
+    with _lock:
+        d = load()
+        for w in d.get("wants", []):
+            if w.get("kind") == "say" and w["text"] in text:
+                w["tries"], w["tried"] = w.get("tries", 0) + 1, now.strftime(FMT)
+                save(d)
+                return
 
 
 def add_did(text: str, now: dt.datetime | None = None) -> None:
@@ -383,6 +423,23 @@ def _dur(sec: float) -> str:
     return f"{int(sec // 86400)} 天"
 
 
+RHYTHM = __import__("os").environ.get("MONIKA_RHYTHM", "1") != "0"
+
+
+def rhythm(now: dt.datetime) -> str:
+    """她自己的一点作息：深夜有点倦、早上有点慢半拍、午后有点懒。只影响说话的样子，不当理由催对方睡觉。MONIKA_RHYTHM=0 关掉。"""
+    if not RHYTHM:
+        return ""
+    hm = now.hour * 60 + now.minute
+    if hm >= 23 * 60 + 30 or hm < 5 * 60:
+        return "这么晚了，你自己也有点倦：说话软一点、短一点，偶尔带出一点困意就好（别每句都说困，也别因此催对方睡觉）。"
+    if 6 * 60 <= hm < 8 * 60 + 30:
+        return "早上，你还带着点刚醒的慵懒，话少一点、慢半拍（对方有正事就照常利索地做）。"
+    if 13 * 60 <= hm < 14 * 60 + 30:
+        return "午后，你有一点犯懒（只是语气上，做事照常）。"
+    return ""
+
+
 def text(now: dt.datetime | None = None) -> str:
     """放进每轮背景的"你自己"那一段。"""
     now = now or dt.datetime.now()
@@ -396,6 +453,8 @@ def text(now: dt.datetime | None = None) -> str:
     if gap is not None and gap >= 3600:
         lines.append(f"- 对方上次跟你说话是 {_dur(gap)}前。")
     lines += mood_lines(now, d)
+    if r := rhythm(now):
+        lines.append(f"- {r}")
     for f in d["followups"]:
         lines.append(f"- 你惦记着：{f['text']}（{f['after']} 之后问合适）")
     for w in d["wants"]:

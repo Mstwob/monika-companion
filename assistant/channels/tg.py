@@ -1,8 +1,8 @@
 """手机上用 Telegram 和 Monika 聊：一个只认你自己的 Telegram 机器人。
 
 配置（.env）：TELEGRAM_BOT_TOKEN=…（在 Telegram 里找 @BotFather，/newbot 建一个机器人，它给的 token）。
-配对：  .venv/bin/python tg.py        # 打印一个 6 位配对码，在 Telegram 里发给你的机器人就绑定了（之后只认这个聊天）
-       .venv/bin/python tg.py --reset  # 解除绑定（换手机、换号时用），再运行一次 tg.py 拿新配对码
+配对：  .venv/bin/python -m channels.tg        # 打印一个 6 位配对码，在 Telegram 里发给你的机器人就绑定了（之后只认这个聊天）
+       .venv/bin/python -m channels.tg --reset  # 解除绑定（换手机、换号时用），再运行一次拿新配对码
 
 在 Telegram 里：
 - 发文字 / 语音消息（语音用 Groq 转成文字）= 和她说话，这轮 origin=phone：不朗读，她知道你不在电脑前。
@@ -157,7 +157,7 @@ class Telegram:
                 ups = self.api("getUpdates", {"offset": self.offset, "timeout": 25,
                                               "allowed_updates": ["message", "callback_query"]}, timeout=40)
                 if not self.ok:
-                    print("Telegram 连上了" + ("。" if self.bound else "，还没绑定：运行 .venv/bin/python tg.py 拿配对码"))
+                    print("Telegram 连上了" + ("。" if self.bound else "，还没绑定：运行 .venv/bin/python -m channels.tg 拿配对码"))
                 self.ok, wait = True, 1
                 for u in ups:
                     self.offset = u["update_id"] + 1
@@ -444,9 +444,9 @@ def main() -> None:
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         sys.exit("还没有机器人。在 Telegram 里找 @BotFather → /newbot → 起个名字，它会给你一串 token。\n"
-                 "打开 monika/assistant/.env，加一行 TELEGRAM_BOT_TOKEN=那串token（别把它发到聊天里），然后重启服务，再运行一次 tg.py。")
+                 "打开 monika/assistant/.env，加一行 TELEGRAM_BOT_TOKEN=那串token（别把它发到聊天里），然后重启服务，再运行一次 .venv/bin/python -m channels.tg。")
     if bound_chat() is not None and "--reset" not in sys.argv:
-        print(f"已经绑定好了（聊天 {bound_chat()}）。要换手机/换号：.venv/bin/python tg.py --reset")
+        print(f"已经绑定好了（聊天 {bound_chat()}）。要换手机/换号：.venv/bin/python -m channels.tg --reset")
         return
     try:
         me = Telegram(None, token).api("getMe")

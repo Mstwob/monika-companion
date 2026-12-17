@@ -175,6 +175,9 @@
         Avatar.lipMore(ev.env, ev.seconds);
         if (typing && ev.seconds) typing.total = Math.max(typing.total, ev.seconds * 1000 * .92);
         break;
+      case "ack":     // 她先应的一声（"嗯……"）：只动嘴，不出字，回答的字还是等 speak
+        Avatar.lip(ev.env, ev.seconds); Mini.voice(ev.env, ev.seconds);
+        break;
       case "speak":   // 一句朗读开始出声：嘴型照音量曲线走，字按这句话的时长一个个出
         if (fresh) { archive(); fresh = false; }
         Avatar.lip(ev.env, ev.seconds); Mini.voice(ev.env, ev.seconds);

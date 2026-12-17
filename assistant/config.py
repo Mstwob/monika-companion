@@ -6,6 +6,8 @@ BASE = Path(__file__).parent   # 代码所在目录（persona.md、screen_blockl
 # 她的数据（记忆、对话、日志、定时任务、运行时文件）不放在代码目录里，免得哪天随代码一起被提交出去。
 # MONIKA_DATA 可以另指（环境变量里设，.env 里设不管用：.env 在下面才读）。
 DATA = Path(os.environ.get("MONIKA_DATA") or Path.home() / ".local/share/monika")
+# 她自己那个浏览器的资料目录（登录状态在这里）。沙箱要把它盖住，所以只在这里定一次
+BROWSER_PROFILE = Path(os.environ.get("MONIKA_BROWSER_PROFILE") or DATA / "chrome")
 
 
 def load_env(path: Path = BASE / ".env") -> None:
