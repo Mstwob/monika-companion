@@ -92,7 +92,7 @@ def _repo() -> None:
     if (REPO / ".git").exists():
         return
     _clone()
-    # 备份提交用一个固定的名字（用户的 git 身份只配在 monika 仓库里，也不想把邮箱写进备份仓库）
+    # 备份提交用一个固定的名字（不把自己的 git 身份和邮箱写进备份仓库）
     _git("config", "user.name", "Monika backup")
     _git("config", "user.email", "monika-backup@localhost")
 

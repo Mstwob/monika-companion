@@ -27,7 +27,7 @@ load_env()
 
 MODEL = os.environ.get("VA_MODEL", "claude-haiku-5-5")
 WHISPER_MODEL = os.environ.get("VA_WHISPER", "base")  # 本地唤醒检测用的模型（没下载好就依次试 base、tiny、small 里有的；都没有就走 Groq）
-GROQ_MODEL = os.environ.get("VA_GROQ_MODEL", "whisper-large-v3-turbo")  # 用户本人 6 句实测：turbo 错 2 字、large-v3 错 1 字；但 large-v3 在几乎没声音的片段上编出过"MING PAO CANADA"，所以还用 turbo
+GROQ_MODEL = os.environ.get("VA_GROQ_MODEL", "whisper-large-v3-turbo")  # 实测 6 句：turbo 错 2 字、large-v3 错 1 字；但 large-v3 在几乎没声音的片段上编出过"MING PAO CANADA"，所以还用 turbo
 VOICE = os.environ.get("VA_VOICE", "zh-CN-XiaoxiaoNeural")
 # 朗读引擎：有 VOLC_TTS_API_KEY 用豆包，其次 MINIMAX_API_KEY 用 MiniMax，都没有或出错退回 edge-tts。
 # MONIKA_TTS=doubao / minimax / edge 只用指定的那家（出错仍退回 edge-tts）。
@@ -41,11 +41,11 @@ TTS_EMOTION = os.environ.get("MONIKA_TTS_EMOTION", "")            # 可选：hap
 # 麦克风音量：这台机器的数字麦克风开到 100% 录到的几乎全是电路噪声，25% 左右才听得清人声。
 # 别的程序（浏览器的自动增益等）会把它调回去，所以语音模式每次启动都设一次。0 = 不管。
 # 回声消除默认关（2026-12-12）：它的降噪把人声压得很低，这台机器上经它处理后喊她常常没反应、指令听不全；
-# 直接听原始麦克风时用户本人 6 句的错字率是 1–2%。代价：她说话时不能用语音插话打断（cli /stop 和快捷键仍可以）。
+# 直接听原始麦克风时实测 6 句的错字率是 1–2%。代价：她说话时不能用语音插话打断（cli /stop 和快捷键仍可以）。
 # 戴耳机时可以设 MONIKA_ECHO_CANCEL=1 再试。
 ECHO_CANCEL = os.environ.get("MONIKA_ECHO_CANCEL", "0") == "1"
 MIC_SOURCE = os.environ.get("MONIKA_MIC", "")  # 指定录音设备（pactl list sources short 里的名字）；空 = 自动（见 listen.pick_mic）
-# 蓝牙耳机的麦克风贴着嘴，100% / 50% 时人声顶满量程（用户本人念句子错字率 52–90%），30% 时说话音量约 7400、Groq 0 错字。
+# 蓝牙耳机的麦克风贴着嘴，100% / 50% 时人声顶满量程（念句子错字率 52–90%），30% 时说话音量约 7400、Groq 0 错字。
 BT_MIC_VOLUME = float(os.environ.get("MONIKA_BT_MIC_VOLUME", "0.30"))
 MIC_VOLUME = float(os.environ.get("MONIKA_MIC_VOLUME", "0.25"))
 RATE = 16000
@@ -56,7 +56,7 @@ END_SILENCE = float(os.environ.get("MONIKA_END_SILENCE", "1.2"))
 # 她说话时能不能直接开口打断：auto = 开了回声消除、或者声音从耳机出（麦克风听不到她自己）时可以；1 = 总是；0 = 不行
 BARGE_IN = os.environ.get("MONIKA_BARGE_IN", "auto")
 FOLLOWUP_SECONDS = int(os.environ.get("MONIKA_FOLLOW_SECONDS", "15"))
-# 只用快捷键叫她（2026-12-12 用户决定，默认）：待机时不听名字，她说完也不接着听，她做事时也不听插话；
+# 只用快捷键叫她（默认）：待机时不听名字，她说完也不接着听，她做事时也不听插话；
 # 每次说话先按 Super+Z（cli.py --listen），停下用 Super+Shift+Z（cli.py --stop）。MONIKA_WAKE=1 恢复喊名字唤醒
 WAKE_WORD = os.environ.get("MONIKA_WAKE", "0") == "1"
 AUTO_FOLLOW = os.environ.get("MONIKA_AUTO_FOLLOW", "1" if WAKE_WORD else "0") == "1"   # 她说完后不用再按/喊就能接话
@@ -73,7 +73,7 @@ if CHAT_MODEL.lower() in ("off", "same", "none"):
 # 想让"理解对方要什么"更准又不想闲聊变贵，可以只把这个设成更强的模型（比如 claude-sonnet-5-5），只有要动手的轮次才用到它。
 PLAN_MODEL = os.environ.get("MONIKA_PLAN_MODEL", "") or CHAT_MODEL
 # 多久没说话才清空对话上下文（分钟）。清空后靠日记和"上次聊到的最后几句"接上。
-CONTEXT_IDLE_RESET = int(os.environ.get("MONIKA_CONTEXT_MINUTES", "0")) * 60  # 停聊多久清空上下文；0 = 不清空（默认，2026-12-13 用户要求她别忘）
+CONTEXT_IDLE_RESET = int(os.environ.get("MONIKA_CONTEXT_MINUTES", "0")) * 60  # 停聊多久清空上下文；0 = 不清空（默认：她不该忘）
 
 # 后台服务
 HOST = "127.0.0.1"  # 只听本机

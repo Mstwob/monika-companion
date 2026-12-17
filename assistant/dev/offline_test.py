@@ -335,10 +335,10 @@ ran.clear()
 r = tool("press_keys", {"keys": "Return", "description": "x", "risky": False})
 results.append(ok("window" in r and not ran, "按键不说往哪个窗口就拒绝"))
 r = tool("type_text", {"text": "hi", "window": "Claude"})
-results.append(ok(any(c[0] == "wtype" for c in ran) and not asks, "可以往 Claude 桌面端里打字（用户决定）"))
+results.append(ok(any(c[0] == "wtype" for c in ran) and not asks, "可以往 Claude 桌面端里打字"))
 ran.clear()
 r = tool("press_keys", {"keys": "Return", "window": "Claude", "description": "发送", "risky": False}, ans=False)
-results.append(ok(not asks and ["wtype", "-k", "Return"] in ran, "往 Claude 桌面端按回车发送不用确认（用户决定）"))
+results.append(ok(not asks and ["wtype", "-k", "Return"] in ran, "往 Claude 桌面端按回车发送不用确认"))
 asks.clear(); ran.clear()
 r = tool("press_keys", {"keys": "ctrl+4", "window": "kitty", "description": "切标签", "risky": False}, ans=False)
 results.append(ok(asks and not ran, "往终端按 Ctrl+4（终端里是 Ctrl+\\，会让程序退出）要确认"))
@@ -1088,7 +1088,7 @@ V.urllib.request.urlopen = fake_open2
 os.environ["VOLC_TTS_API_KEY"] = "db-test"; os.environ["MINIMAX_API_KEY"] = "mm-test"; V._off_until.clear(); V.tts_chars = 0; del sent[:]
 mm_reply["v"] = {"data": {"audio": b"ID3fake".hex()}, "extra_info": {"usage_characters": 6}, "base_resp": {"status_code": 0}}
 f8 = V.synth("两家都有")
-results.append(ok(open(f8, "rb").read() == b"ID3fake" and [u for u, _, _ in sent] == [V.MINIMAX_URL], "两家都有 key：先用 MiniMax（用户定的顺序）"))
+results.append(ok(open(f8, "rb").read() == b"ID3fake" and [u for u, _, _ in sent] == [V.MINIMAX_URL], "两家都有 key：先用 MiniMax"))
 os.remove(f8); del sent[:]; V.tts_chars = 0
 mm_reply["v"] = {"base_resp": {"status_code": 1004, "status_msg": "auth failed"}}
 f5 = V.synth("回来啦")

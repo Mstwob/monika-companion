@@ -579,7 +579,7 @@
   }
 
   // ---------- 交互
-  const MOUSE_PUSH = false;   // 鼠标碰到粒子时粒子不动（用户要求）：不被推开、不朝鼠标歪、光球不跟着跑。改成 true 恢复
+  const MOUSE_PUSH = false;   // 鼠标碰到粒子时粒子不动：不被推开、不朝鼠标歪、光球不跟着跑。改成 true 恢复
   let mouseGone = performance.now();
   addEventListener("mousemove", (e) => {
     if (!mouse && performance.now() - mouseGone > 120000) react("wave", true);

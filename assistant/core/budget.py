@@ -2,7 +2,7 @@
 
 每次调 Claude 后按 usage 算钱，记进 .runtime/spend.json（按日期，分 total / task）。
 - 当天总花费到 DAILY_BUDGET：不再调 Claude，直接告诉用户额度用完了。
-- 定时任务（主动轮次）默认不单独设额度（用户 2026-12-13 要求），只受每日总额管；设了 TASK_BUDGET（>0）时花到它就跳过定时任务。
+- 定时任务（主动轮次）默认不单独设额度，只受每日总额管；设了 TASK_BUDGET（>0）时花到它就跳过定时任务。
 两个上限都能在 .env 里改：MONIKA_DAILY_BUDGET、MONIKA_TASK_BUDGET（美元）。
 """
 import json

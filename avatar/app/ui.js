@@ -36,7 +36,7 @@
     setStatus();
     if (!online || (!pres.active && pres.idle > 900)) { if (Avatar.form !== "sleep") { Avatar.setForm("sleep"); autoSlept = true; } return; }
     if (autoSlept) { autoSlept = false; if (Avatar.form === "sleep") Avatar.setForm("portrait"); return; }   // 只叫醒自己哄睡的（她自己要睡的不管）
-    // 不再缩小走来走去（用户 2026-12-14 不要了，工具里也去掉了）
+    // 不再缩小走来走去（工具里也去掉了）
   }, 2000);
   Avatar.onPoke = () => { if (Avatar.form === "sleep") active(); else lastActive = Date.now(); };
 

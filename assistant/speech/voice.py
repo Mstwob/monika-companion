@@ -33,7 +33,7 @@ _device: str | None = None  # 播放设备（开了回声消除就是 EC_SINK）
 
 
 def mpv_cmd(path: str) -> list[str]:
-    # --keep-open=no：用户的 mpv.conf 有 keep-open=yes，不覆盖的话放完不退出。
+    # --keep-open=no：mpv.conf 里要是配了 keep-open=yes，不覆盖的话放完不退出。
     cmd = ["mpv", "--no-video", "--really-quiet", "--keep-open=no"]
     if _device:
         cmd.append(f"--audio-device=pipewire/{_device}")
@@ -358,7 +358,7 @@ def _synth_edge(text: str, path: str) -> None:
     asyncio.run(asyncio.wait_for(edge_tts.Communicate(text, VOICE).save(path), 20))
 
 
-CLOUD_TTS = (("minimax", "MINIMAX_API_KEY", "MiniMax"), ("doubao", "VOLC_TTS_API_KEY", "豆包"))  # 按这个顺序试（用户定的：MiniMax 优先）
+CLOUD_TTS = (("minimax", "MINIMAX_API_KEY", "MiniMax"), ("doubao", "VOLC_TTS_API_KEY", "豆包"))  # 按这个顺序试（MiniMax 优先）
 
 
 ENGINE_FILE = RUNTIME / "tts_engine"  # 形象窗口上切换的朗读引擎，重启后还用它（没有这个文件就照 .env 的 MONIKA_TTS）

@@ -587,12 +587,12 @@ class Brain:
         # 只缓存 system 时实测一天 $2.3（2026-12-12）。缓存按模型分开存，开关思考也算不同的前缀
         kw["cache_control"] = {"type": "ephemeral"}
         if "haiku" in model:
-            # Haiku：每次都带思考、用心程度"中"（用户 2026-12-13 要求；以前第一句关思考、其余 low）。
+            # Haiku：每次都带思考、用心程度"中"（以前第一句关思考、其余 low）。
             # 所有调用同一套参数，提示缓存也不会因为开关思考分成两份
             kw["output_config"] = {"effort": HAIKU_EFFORT}
         elif not plan:
             # 只有"动手前想清楚"那一次认真想；闲聊、和动手中间每一步（点完看图、决定下一下）都少想一点，
-            # 不然每步都要多等一两秒思考，看起来像做完了还卡着（2026-12-12 用户反馈）
+            # 不然每步都要多等一两秒思考，看起来像做完了还卡着
             kw["output_config"] = {"effort": "low"}  # 闲聊：少想一点，开口快；Sonnet 默认 high 又慢又贵
         api = self.client.messages
         if not hasattr(api, "stream"):  # 测试用的假 client 没有流式
@@ -730,7 +730,7 @@ class Brain:
             except (OSError, ValueError):
                 pass
         elif CONTEXT_IDLE_RESET and time.time() - self.last_used > CONTEXT_IDLE_RESET:
-            self.messages = []  # MONIKA_CONTEXT_MINUTES 设了才会停聊就清空；默认 0 = 不清空（用户要求，2026-12-13）
+            self.messages = []  # MONIKA_CONTEXT_MINUTES 设了才会停聊就清空；默认 0 = 不清空
         if self._side:
             pass
         elif not self.messages:

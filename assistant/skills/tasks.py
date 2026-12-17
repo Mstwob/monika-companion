@@ -20,7 +20,7 @@ from config import DATA
 FILE = DATA / "tasks.json"
 KINDS = ("once", "daily", "weekdays", "weekly", "interval")
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-MIN_INTERVAL = 1  # 调度线程 15 秒查一次，1 分钟是最细的；原来是 30（用户 2026-12-13 要求取消）
+MIN_INTERVAL = 1  # 调度线程 15 秒查一次，1 分钟是最细的
 MAX_TASKS = 50
 _lock = threading.Lock()
 FMT = "%Y-%m-%d %H:%M"

@@ -4,7 +4,7 @@
 - 点击/滚动的坐标是"最近一张截图"里的像素，没截过图或截图超过 SHOT_MAX_AGE 秒就不让点（不盲点）。
 - 当前窗口、或者点的位置上的窗口在读屏黑名单里（聊天、银行、密码），键盘鼠标一律不动。
 - Alt+F4、Ctrl+Q 这类按键（RISKY_KEYS，浏览器里关标签除外）、Claude 标了 risky 的点击要用户确认（确认在 brain 里做）。
-  用 window 工具关窗口不确认（用户 2026-12-13 决定）。
+  用 window 工具关窗口不确认。
 """
 import json
 import re
@@ -33,7 +33,7 @@ TERMINAL_RE = re.compile(r"kitty|alacritty|foot|wezterm|konsole|gnome-terminal|x
 SIGNAL_KEYS = {"ctrl+" + k for k in ("c", "d", "z", "\\", "backslash", "4", "5", "6", "7", "8")}
 # 不能往里打字/按键的窗口：她自己的形象窗口
 NO_INPUT_RE = re.compile(r"^monika-avatar$", re.I)
-# Claude 桌面端（用户的 Claude Code 会话在里面）：可以打字、可以按回车发出去，都不用确认（用户决定，2026-12-12）。
+# Claude 桌面端（用户的 Claude Code 会话在里面）：可以打字、可以按回车发出去，都不用确认。
 # 她自己标了 risky 也不问（2026-12-13：日志里她每次往 Claude 发话都标 risky，确认还被拒过几次）
 CLAUDE_RE = re.compile(r"anthropic\.claude|^claude$", re.I)
 SEND_KEYS = {"return", "enter", "ctrl+return", "ctrl+enter", "shift+return", "kp_enter"}
@@ -247,7 +247,7 @@ def scroll(x: float, y: float, direction: str = "down", amount: int = 3) -> str:
     guard_point(sx, sy)
     dispatch(f"hl.dsp.cursor.move({_lua({'x': sx, 'y': sy})})")
     amount = max(1, min(int(amount), 15))
-    # ydotool 的滚轮 +1 是往上（evdev REL_WHEEL 正值 = 上），以前写反了：她说往下、页面往上走（2026-12-13 用户发现）
+    # ydotool 的滚轮 +1 是往上（evdev REL_WHEEL 正值 = 上），以前写反了：她说往下、页面往上走
     step = -1 if direction == "down" else 1
     for _ in range(amount):
         _run(["ydotool", "mousemove", "-w", "--", "0", str(step)])
@@ -291,7 +291,7 @@ def _canon(part: str) -> str:
     return "+".join(mods + [KEY_ALIAS.get(key.lower(), key).lower()])
 
 
-# 浏览器里切/关/找回标签页的按键：关掉的标签 ctrl+shift+t 能找回来，她自己标了 risky 也不问（用户嫌每关一个都要确认）
+# 浏览器里切/关/找回标签页的按键：关掉的标签 ctrl+shift+t 能找回来，她自己标了 risky 也不问（每关一个都要确认太烦）
 TAB_KEYS = {"ctrl+w", "ctrl+tab", "ctrl+shift+tab", "ctrl+pagedown", "ctrl+pageup", "ctrl+shift+t"} | {f"ctrl+{i}" for i in range(1, 10)}
 
 

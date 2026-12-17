@@ -15,7 +15,7 @@ const SAVED = path.join(app.getPath("userData"), "layout.json");
 const RATIO = [280 / 380, 480 / 640];
 let saved = {};
 try { saved = JSON.parse(fs.readFileSync(SAVED, "utf8")) || {}; } catch {}
-// 完整界面最小这么大：再窄对话框就挤坏了（用户拉到 240 宽时字一个一个竖着排）
+// 完整界面最小这么大：再窄对话框就挤坏了（拉到 240 宽时字一个一个竖着排）
 const MIN_FULL = [320, 520];
 function setFull(w, h) {
   w = Math.max(MIN_FULL[0], Math.min(1600, Math.round(w))); h = Math.max(MIN_FULL[1], Math.min(2000, Math.round(h)));

@@ -377,7 +377,7 @@ def _t_cancel_task(args, confirm, emit, extra, cancel=None, name="cancel_task"):
 def _t_window(args, confirm, emit, extra, cancel=None, name="window"):
     action, target = args.get("action", ""), str(args.get("target", ""))
     emit("tool", name=name, detail=f"{action} {target}".strip())
-    # 关窗口不问（用户 2026-12-13 决定：让她关就直接关，没保存的东西程序自己会拦）
+    # 关窗口不问（让她关就直接关，没保存的东西程序自己会拦）
     risky = action == "launch" and bool(RISKY_RE.search(target))
     desc = f"运行 {target}"
     if not _confirmed(risky, desc, confirm, extra):
