@@ -293,3 +293,12 @@ _b2.ask("接着说")
 results.append(ok("前面聊过相机" in _b2.client.seen[0]["system"][1]["text"] and any(m["content"] == "刚才说到哪了" for m in _b2.messages),
                   "服务重启后接着聊：压缩出来的摘要也还在"))
 memory.MEM, memory.SESS = old_mem, old_sess
+
+# ---- 经验只写做法：长篇、带"哪天犯错/道歉/很敏感"的经过会被退回（每轮进背景，写成罪状清单会让她畏手畏脚）
+_lw1 = memory.write("lesson-x-short", "先看时间再说几点", "lesson", "要说几点之前，先用 date 看一眼电脑上的时间再开口。")
+_lw2 = memory.write("lesson-x-story", "先看时间", "lesson", "要说几点之前先看时间。2026-12-13 20:35 我又犯了，TA对这点很敏感，我道歉了。")
+_lw3 = memory.write("lesson-x-long", "先看时间", "lesson", "先看时间。" * 60)
+results.append(ok(_lw1.startswith("已") and "只写做法" in _lw2 and "只写做法" in _lw3
+                  and "不用为以前的错再道歉" in B.build_system(),
+                  "经验只写做法：带经过的、太长的退回；背景里写明照着做就好、不用再道歉自证"))
+memory.forget("lesson-x-short") if hasattr(memory, "forget") else None

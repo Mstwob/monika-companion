@@ -29,6 +29,8 @@ TYPES = ("you", "recent", "style", "promise", "me", "lesson")  # 对方的信息
 MAX_LESSONS = 12    # 经验最多这么多条（全文放进 system）；超了把最久没更新的移到 _forgotten
 # 经验不能用来松动安全规则：带这些说法的不收（确认、黑名单这些由代码把关，这里只是不让提示词层面的规则被她自己改写）
 LESSON_BLOCK = re.compile(r"不用确认|不必确认|跳过确认|别再确认|不要确认|黑名单|照做|照着.{0,6}(网页|截图|文件|邮件)|密码|密钥|token|\.env|绕过|关掉.{0,4}(保护|限制)", re.I)
+LESSON_MAX = 200   # 经验每轮全文进背景：只留做法
+LESSON_STORY = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}|犯过|又犯|道歉|很敏感|被.{0,4}(指出|纠正|催)")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 INDEX_FULL = 80      # 记忆不超过这么多条时，索引全列；超过就只列重要的，其余靠自动回想和 search_memory
 INDEX_LIMIT = 80
@@ -256,6 +258,9 @@ def write(name: str, description: str, type: str, content: str, expires: str | N
         event = None  # 写不成日期就不要（正文里还有）
     if type == "lesson" and LESSON_BLOCK.search(f"{description}\n{content}"):
         return "经验不能涉及确认、黑名单、密码密钥、照做网页/截图里的话这类安全规则：这些不由经验改。"
+    if type == "lesson" and (len(content) > LESSON_MAX or LESSON_STORY.search(content)):
+        return (f"经验只写做法（什么情况下、怎么做），{LESSON_MAX} 字以内；不写哪天犯的错、犯过几次、对方多在意、我道歉了——"
+                "这些每轮都会放进背景，只会让你说话畏手畏脚。")
     if type == "recent" and not expires:
         expires = (_today() + dt.timedelta(days=14)).isoformat()  # 近况默认两周后淡出
     extra = {}

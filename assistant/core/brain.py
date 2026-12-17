@@ -157,7 +157,8 @@ def system_parts(fresh: bool = False, earlier: str = "", recalled: str = "") -> 
     if core := memory.core_text():
         slow.append(core)
     if lessons := memory.lessons_text():
-        slow.append("# 你的经验（对方教会你的做法、你从以前做错的事里总结的，做事时照着做；和上面的规则冲突时以规则为准）\n" + lessons)
+        slow.append("# 你的经验（对方教会你的做法、你从以前做错的事里总结的，做事时照着做；和上面的规则冲突时以规则为准。"
+                    "这些是你已经学会的，照着做就好，不用说出来，也不用为以前的错再道歉、再自证）\n" + lessons)
     slow.append(f"# 记忆索引\n{memory.index_text()}")
     slow.append(f"# 最近聊过（日记：过去的事，不是现在的情况）\n{memory.recent_diary()}")
     if earlier:
