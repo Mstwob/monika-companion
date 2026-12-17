@@ -334,13 +334,13 @@ class Telegram:
 
     def transcribe(self, voice: dict) -> str:
         import numpy as np
-        from speech import voice as V
+        from speech import listen as L
         blob = self.download(voice["file_id"])
         p = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-f", "f32le", "-ac", "1", "-ar", str(RATE), "pipe:1"],
                            input=blob, capture_output=True, timeout=60)
         if p.returncode != 0 or not p.stdout:
             return ""
-        return V.transcribe(np.frombuffer(p.stdout, dtype=np.float32))
+        return L.transcribe(np.frombuffer(p.stdout, dtype=np.float32))
 
     def on_button(self, cq: dict) -> None:
         chat = ((cq.get("message") or {}).get("chat") or {}).get("id")

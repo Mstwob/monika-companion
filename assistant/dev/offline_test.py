@@ -9,8 +9,11 @@ sys.path.insert(0, str(ASSIST))
 os.environ.setdefault("ANTHROPIC_API_KEY", "sk-ant-fake")
 from mind import memory
 from core import brain as B
+_nostamp = lambda c: B.STAMP_RE.sub("", c)  # 去掉程序加在对方每句话前面的时间
 from core import executor as EX
 from speech import voice as V
+from speech import listen as L
+from speech import session as SV
 
 tmp = Path(tempfile.mkdtemp(prefix="monika-test-"))  # 不碰真实的 memory/ 和 sessions/
 V.ENGINE_FILE, V.ENGINE = tmp / "tts_engine", V.TTS_ENGINE  # 不受形象窗口上选的朗读引擎影响
@@ -143,13 +146,14 @@ results.append(ok("MONIKA_TEST_API_KEY" not in EX.shell_env() and "PATH" in EX.s
 # 3c) 一轮很长（操作电脑十几步）之后历史还在；步数用完会说一声
 hb = B.Brain(client=Fake([resp([call(f"h{i}", "list_tasks", {})], "tool_use") for i in range(12)] + [resp([text("做好了")], "end_turn")]))
 hb.ask("帮我做件要很多步的事")
-results.append(ok(len(hb.messages) == 26 and hb.messages[0]["content"] == "帮我做件要很多步的事" and hb.messages[-1]["role"] == "assistant",
+results.append(ok(len(hb.messages) == 26 and _nostamp(hb.messages[0]["content"]) == "帮我做件要很多步的事" and hb.messages[-1]["role"] == "assistant",
                   "超过 20 条的一轮整轮留着（以前会被裁成 0 条）"))
 B.HISTORY_MAX, old_hmax = 20, B.HISTORY_MAX
 hb.client = Fake([resp([text("嗯")], "end_turn")])
 hb.ask("接着刚才的")
 B.HISTORY_MAX = old_hmax
-results.append(ok(hb.messages[0]["content"] == "接着刚才的" and len(hb.messages) == 2, "下一轮结束后再把最早的那轮裁掉"))
+results.append(ok(_nostamp(hb.messages[0]["content"]) == "接着刚才的" and len(hb.messages) == 2, "下一轮结束后再把最早的那轮裁掉"))
+_stamp_ok = __import__("re").match(r"^（\d\d-\d\d \d\d:\d\d）接着刚才的$", hb.messages[0]["content"]) is not None
 B.MAX_STEPS, old_steps = 3, B.MAX_STEPS
 hb = B.Brain(client=Fake([resp([call(f"s{i}", "list_tasks", {})], "tool_use") for i in range(3)]))
 r = hb.ask("做个没完没了的事")
@@ -587,11 +591,11 @@ memory.MEM, memory.SESS = old_mem, old_sess
 results.append(ok("催过对方" not in B.build_system() or memory.nagged() > 0, "没催过就不写这一行"))
 
 # 6) 唤醒词
-results.append(ok(V.strip_wake("嘿莫妮卡，今天天气怎么样") == "今天天气怎么样" and V.strip_wake("Hey Monica, open Firefox") == "open Firefox"
-                  and V.strip_wake("摩妮卡。") == "" and V.strip_wake("今天吃什么") is None, "唤醒词识别"))
-results.append(ok(V.is_yes("确认") and V.is_yes("好的") and not V.is_yes("不要") and not V.is_yes("取消吧"), "语音确认词"))
-results.append(ok(all(V.is_yes(a) for a in ("OK", "好的，执行吧。", "嗯，确认", "可以", "yes"))
-                  and not any(V.is_yes(a) for a in ("是什么意思", "等一下对了", "行吗这个", "可以先等等吗", "执行什么", "好像不是这个", "")),
+results.append(ok(L.strip_wake("嘿莫妮卡，今天天气怎么样") == "今天天气怎么样" and L.strip_wake("Hey Monica, open Firefox") == "open Firefox"
+                  and L.strip_wake("摩妮卡。") == "" and L.strip_wake("今天吃什么") is None, "唤醒词识别"))
+results.append(ok(L.is_yes("确认") and L.is_yes("好的") and not L.is_yes("不要") and not L.is_yes("取消吧"), "语音确认词"))
+results.append(ok(all(L.is_yes(a) for a in ("OK", "好的，执行吧。", "嗯，确认", "可以", "yes"))
+                  and not any(L.is_yes(a) for a in ("是什么意思", "等一下对了", "行吗这个", "可以先等等吗", "执行什么", "好像不是这个", "")),
                   "语音确认要是简短的肯定句，问句和含糊的话不算"))
 
 # ---- 7) 后台服务：真的起一个 WebSocket 服务（随机端口），用假 client 的大脑
@@ -944,7 +948,7 @@ _cb = B.Brain(client=Fake([resp([text("一")], "end_turn"), resp([text("二")], 
 _cb.ask("第一句"); _cb.ask("第二句"); _cb.ask("第三句")
 _c3 = _cb.client.seen[2]
 _marks = [i for i, m in enumerate(_c3["messages"]) if not isinstance(m["content"], str) and any(isinstance(b, dict) and b.get("cache_control") for b in m["content"])]
-results.append(ok(_marks == [1] and _c3["messages"][1]["role"] == "assistant" and _c3["messages"][2]["content"] == "第二句"
+results.append(ok(_marks == [1] and _c3["messages"][1]["role"] == "assistant" and _nostamp(_c3["messages"][2]["content"]) == "第二句"
                   and _cb.client.seen[0]["messages"] and "cache_control" not in str(_cb.client.seen[0]["messages"])
                   and "cache_control" not in str(_cb.messages) and B.TURN_MARK not in str(_cb.messages)
                   and _ctx(_cb.client.seen[2]) == _ctx(_cb.client.seen[3]) and _cb.client.seen[2]["system"] == _cb.client.seen[3]["system"],
@@ -1025,10 +1029,25 @@ results.append(ok(not notes and not any(t == "reply" for t, _ in pev) and len(ST
                   "主动开口那轮调 Claude 出错：不把报错当成她说的话发出来，惦记的事也留着"))
 pm.submit(TK.prompt({"id": "ab", "what": "提醒喝水"}, 0), "task").result(timeout=5)
 results.append(ok(notes == ["提醒：提醒喝水"] and bool(pm.brain.last_error), "定时提醒那轮调 Claude 出错：提醒原话照样发通知，不会丢"))
+pm.brain.client = Fake([resp([text("（不打扰）")], "end_turn"), resp([text("Claude 那边出新样片啦")], "end_turn")]); pm.brain.last_error = ""
+notes.clear(); pev.clear(); _main_n, _side_n = len(pm.brain.messages), len(pm.brain.task_messages)
+_q = pm.submit(TK.prompt({"id": "cc", "what": "看看 Claude 那边有没有新进展"}, 0), "task").result(timeout=5)
+_quiet = (_q == "" and not notes and not any(t in ("reply", "user", "delta") for t, _ in pev)
+          and len(pm.brain.messages) == _main_n and len(pm.brain.task_messages) == _side_n + 2)
+pm.submit(TK.prompt({"id": "cc", "what": "看看 Claude 那边有没有新进展"}, 0), "task").result(timeout=5)
+results.append(ok(_quiet and "不打扰" in TK.prompt({"id": "cc", "what": "x"}, 0) and notes == ["Claude 那边出新样片啦"]
+                  and [t for t, _ in pev if t in ("user", "reply")] == ["user", "reply"] and not any("不打扰" in str(m["content"]) for m in pm.brain.messages if m["role"] == "assistant"),
+                  "定时去看没有新情况就回不打扰：不出声、不弹通知、不放回和对方的对话（留在任务那段历史里下次好对比）；有新情况照常说"))
 results.append(ok(EX.is_risky({"command": "find . -name '*.tmp' -delete"}) and EX.is_risky({"command": "shred a"})
                   and not EX.is_risky({"command": "find . -name '*.py'"}), "find -delete、shred 也要确认，普通 find 不用"))
 
 # ---- 16) 朗读引擎：有 key 用 MiniMax（hex 解成 mp3），出错退回 edge-tts 并停用一阵
+from speech import voice as _V16
+results.append(ok(_V16.english("I'm right here with you.") and not _V16.english("Claude 那边好了") and not _V16.english("OK")
+                  and _V16._minimax_voice("Good night, my love.")["voice_setting"]["voice_id"] == _V16.TTS_VOICE_EN == "Charming_Lady"
+                  and _V16._minimax_voice("晚安呀")["voice_setting"]["voice_id"] == _V16.TTS_VOICE
+                  and _V16._minimax_voice("Good night, my love.")["language_boost"] == "English",
+                  "MiniMax 朗读：整句英文换英文的声音（Charming_Lady），中文和夹几个英文词的中文还是中文的声音"))
 import io as _io, json as _js
 sent = []
 class _Resp(_io.BytesIO):
@@ -1124,7 +1143,7 @@ V._off_until.clear(); BG.LEDGER.unlink(missing_ok=True)
 # ---- 18) 麦克风：像人声才算插话；一直响没停顿的标出来并抬高底噪
 import numpy as _np
 def fake_mic(sig):
-    mc = object.__new__(V.Mic); mc.cut, mc.noise, mc.target = False, 200.0, None
+    mc = object.__new__(L.Mic); mc.cut, mc.noise, mc.target = False, 200.0, None
     data = _np.concatenate([_np.zeros(8000, _np.int16), sig.astype(_np.int16), _np.zeros(32000, _np.int16)]).tobytes()
     mc.proc = NS(stdout=_io.BytesIO(data)); return mc
 def heard(sig, max_len=15.0):
@@ -1155,18 +1174,18 @@ vm.emit = lambda t, **d: None
 vm.use_voice, vm.mic = True, object()
 _th2.Thread(target=vm.worker, daemon=True).start()
 vm.brain.client.script.insert(0, resp([text("嗯嗯，看到啦。")], "end_turn"))
-S.AUTO_FOLLOW = True
+SV.AUTO_FOLLOW = True
 vm.submit("在吗", "client").result(timeout=5)
 results.append(ok(vspk.said == [] and not vm.speak_typed, "纯文字聊天（默认）：打字那轮不念出来"))
 vm.set_speak_typed(True)
 results.append(ok((tmp / "speak_typed").read_text() == "1", "打字念不念的开关记下来"))
 vm.submit("你好", "client").result(timeout=5)
-typed_ok = vspk.said == ["好呀。", "我在呢。"] and vm.follow_until > _t.time() + S.FOLLOWUP_SECONDS - 3
+typed_ok = vspk.said == ["好呀。", "我在呢。"] and vm.follow_until > _t.time() + SV.FOLLOWUP_SECONDS - 3
 vm.follow_until = 0.0; vspk.said.clear(); notes.clear()
 vm.submit(PA.prompt("x"), "proactive").result(timeout=5)
 results.append(ok(typed_ok and vspk.said == ["好久没听你说话啦"] and vm.follow_until > _t.time(), "开着语音：打字那轮也念出来；她说完（含主动开口）后不用喊名字就能接话"))
-quota = [vm._wake_quota() for _ in range(S.WAKE_UPLOADS + 2)]
-results.append(ok(all(quota[:S.WAKE_UPLOADS]) and not any(quota[S.WAKE_UPLOADS:]) and vm.wake_paused, "没有本地唤醒模型：5 分钟内上传去认唤醒词的次数有上限"))
+quota = [vm._wake_quota() for _ in range(SV.WAKE_UPLOADS + 2)]
+results.append(ok(all(quota[:SV.WAKE_UPLOADS]) and not any(quota[SV.WAKE_UPLOADS:]) and vm.wake_paused, "没有本地唤醒模型：5 分钟内上传去认唤醒词的次数有上限"))
 class _Stop(BaseException): pass
 tries = []
 def flaky_session():
@@ -1174,11 +1193,11 @@ def flaky_session():
     if len(tries) < 3: raise RuntimeError("麦克风流中断（pw-record 退出）")
     raise _Stop()
 vm._voice_session = flaky_session
-o_time, o_groq = S.time, os.environ.get("GROQ_API_KEY")
-S.time = NS(time=_t.time, sleep=lambda sec: None); os.environ["GROQ_API_KEY"] = "k"
+o_time, o_groq = SV.time, os.environ.get("GROQ_API_KEY")
+SV.time = NS(time=_t.time, sleep=lambda sec: None); os.environ["GROQ_API_KEY"] = "k"
 try: vm.voice_loop()
 except _Stop: pass
-S.time = o_time
+SV.time = o_time
 if o_groq: os.environ["GROQ_API_KEY"] = o_groq
 else: del os.environ["GROQ_API_KEY"]
 results.append(ok(len(tries) == 3, "麦克风断了：语音线程不退出，等一下重连"))
@@ -1217,8 +1236,8 @@ lm.listen_now()
 results.append(ok(lm.follow_until > __import__('time').time() + 5 and ("state", {"state": "listening"}) in lev, "快捷键听：打开免唤醒窗口并显示在听"))
 
 # 识别幻觉
-results.append(ok(V.clean("词曲 李宗盛") == "" and V.clean("Og hann er það er alveg?") == "" and V.clean("hey") == "hey"
-                  and V.clean("帮我打开谷歌浏览器。") == "帮我打开谷歌浏览器。" and V.clean("打开 YouTube") == "打开 YouTube",
+results.append(ok(L.clean("词曲 李宗盛") == "" and L.clean("Og hann er það er alveg?") == "" and L.clean("hey") == "hey"
+                  and L.clean("帮我打开谷歌浏览器。") == "帮我打开谷歌浏览器。" and L.clean("打开 YouTube") == "打开 YouTube",
                   "识别幻觉：片尾字幕那类的话、被听成外语的丢掉，正常的话留着"))
 
 # 朗读的音量曲线（对嘴型用）
@@ -1269,8 +1288,8 @@ results.append(ok(_fast < 1.5 and "opened" in _r and _tm.time() - _t0 >= 1.8,
 class _FakeMic:
     def start(self): pass
     def listen(self, wait=None, max_len=15.0, on_speech=None): return _np.zeros(16000, dtype=_np.float32)
-_heard, _old_tr = [], V.transcribe
-V.transcribe = lambda audio, wake=False: _heard.pop(0)
+_heard, _old_tr = [], L.transcribe
+L.transcribe = lambda audio, wake=False: _heard.pop(0)
 mv = S.Monika(brain=B.Brain(client=Fake([])))
 _evs = []
 mv.emit = lambda t, **d: _evs.append((t, d))
@@ -1289,7 +1308,7 @@ mv.clients = set()
 _heard[:] = ["确认"]
 results.append(ok(mv.confirm("关标签页") is False and _evs[-1][1]["by"] == "no-client" and _heard == ["确认"], "纯文字聊天：打字那轮的确认不念出来问，只弹按钮"))
 mv.clients = _clients0
-V.transcribe = _old_tr
+L.transcribe = _old_tr
 
 # 定时任务那轮，对方不在电脑前：风险操作直接不做，不干等确认超时
 mv.mic, mv.origin, mv.clients = None, "task", {object()}
@@ -1355,7 +1374,7 @@ _pauses, _voices = [], []
 _mc.on_pause, _mc.on_voice = (lambda a: _pauses.append(len(a))), (lambda: _voices.append(1))
 _a = _mc.listen(wait=3)
 results.append(ok(len(_voices) == 1 and len(_pauses) == 2 and _pauses[0] < 16000 * 1.8 < _pauses[1]
-                  and 0 <= len(_a) - _pauses[1] <= int((V.END_SILENCE + 0.3) * 16000),
+                  and 0 <= len(_a) - _pauses[1] <= int((L.END_SILENCE + 0.3) * 16000),
                   "麦克风：开口时回调一次；每次停顿把到那时为止的话交出去，最后一次就是整句"))
 class _Models:
     def __init__(self): self.n = 0
@@ -1461,13 +1480,13 @@ class _Spk:
     def sounded_since(self, t): return self.sounding_flag
 _stops, _old_int = [], mv.interrupt
 mv.interrupt = lambda by="client": _stops.append(by)
-_old_tr2 = V.transcribe
+_old_tr2 = L.transcribe
 def _run_ld(heard_texts, sounding=False, barge=False):
     _stops.clear()
     f = _Fut(); mv.mic = _SeqMic(f, [_np.zeros(16000, dtype=_np.float32)] * len(heard_texts))
     mv.speaker, mv.barge_in = _Spk(), barge
     mv.speaker.sounding_flag = sounding
-    q = list(heard_texts); V.transcribe = lambda a, wake=False: q.pop(0)
+    q = list(heard_texts); L.transcribe = lambda a, wake=False: q.pop(0)
     return mv._listen_during(f), list(_stops), q
 _r1 = _run_ld(["停一下，不是这个"])
 _r2 = _run_ld(["嗯。", "。"])
@@ -1475,7 +1494,7 @@ _r3 = _run_ld(["停一下"], sounding=True)
 results.append(ok(_r1[0] == "停一下，不是这个" and _r1[1] == ["voice"], "她做事时对方说了句完整的话：打断她，这句当成下一句"))
 results.append(ok(_r2[0] is None and not _r2[1], "她做事时只听到杂音、一个字：不打断"))
 results.append(ok(_r3[0] is None and not _r3[1] and _r3[2] == ["停一下"], "没回声消除、录的时候她在出声：不拿去识别、不打断"))
-V.transcribe, mv.interrupt, mv.speaker, mv.mic, mv.barge_in = _old_tr2, _old_int, None, None, False
+L.transcribe, mv.interrupt, mv.speaker, mv.mic, mv.barge_in = _old_tr2, _old_int, None, None, False
 
 # 朗读引擎切换（形象窗口的按钮）：只能选有 key 的，记在 .runtime/tts_engine
 V.ENGINE_FILE, _old_ef, _old_eng = tmp / "tts_engine", V.ENGINE_FILE, V.ENGINE
@@ -1720,7 +1739,7 @@ cb.client.script.insert(0, cb.client.script.pop(3 - 3 + 1))  # 下一次是回�
 cb.ask("第3句")
 cb._compact_thread.join(5)
 _cs = cb.client.seen[-1]
-results.append(ok(len(cb.messages) == 2 and cb.messages[0]["content"] == "第3句" and cb.earlier == "TA说想去镰仓，我答应周末查车票。"
+results.append(ok(len(cb.messages) == 2 and _nostamp(cb.messages[0]["content"]) == "第3句" and cb.earlier == "TA说想去镰仓，我答应周末查车票。"
                   and "第0句，想去镰仓" in _cs["messages"][0]["content"] and "回答2" in _cs["messages"][0]["content"] and "tools" not in _cs,
                   "超过上限：一次裁到 COMPACT_KEEP 以内，裁掉的几轮交给模型压成摘要（不猜性别）"))
 cb.client.script.append(resp([text("好")], "end_turn"))
@@ -1740,6 +1759,8 @@ cb.ask("我回来了")
 _sent = cb.client.seen[-1]["messages"][-1]["content"][-1]["text"]
 results.append(ok(cb.earlier != "" and len(cb.messages) > 2 and _sent.startswith("（隔了 5 小时") and _sent.endswith("我回来了"),
                   "停聊几个小时不清空：上下文和摘要都还在，这句前面写上隔了多久"))
+results.append(ok(_stamp_ok and B.stamped("嗯", 7200).startswith("（隔了 2 小时") and _nostamp("（隔了 3 小时，现在是 12-16 09:18）嗯") == "嗯"
+                  and _nostamp("（我）嗯") == "（我）嗯", "对方每句话前面都写上说的时间（留在历史里，她分得清哪句是多久以前的）；对方自己打的括号不去掉"))
 B.CONTEXT_IDLE_RESET, cb.last_used = 1800, 1.0
 cb.client.script.append(resp([text("好久不见")], "end_turn"))
 cb.ask("我又回来了")
@@ -1758,7 +1779,7 @@ _cb.ask("辛苦啦")
 _kept_prev = len(_cb.messages) == _n1 + 2   # 上一轮还整轮留着
 _cb.ask("再说一句")
 _m = _cb.messages
-results.append(ok(_n1 == 6 and _kept_prev and len(_m) == 6 and _m[0]["content"] == "看看 Claude 那边做到哪了"
+results.append(ok(_n1 == 6 and _kept_prev and len(_m) == 6 and _nostamp(_m[0]["content"]) == "看看 Claude 那边做到哪了"
                   and isinstance(_m[1]["content"], str) and "look_screen" in _m[1]["content"] and "run_shell" in _m[1]["content"]
                   and "看过了，在跑渲染" in _m[1]["content"] and "risky" not in _m[1]["content"],
                   "做完的轮（上一轮之前的）压成两条：对方的话 + 她说的话和做过的操作一行一个"))
@@ -1778,7 +1799,7 @@ _sb.ask("你在吗")
 _lu = _sb.last_used
 _sb.ask("【定时任务】看看 Claude 窗口", kind="task")
 _sb.ask("刚才怎么样")
-results.append(ok([m["content"] if isinstance(m["content"], str) else "".join(getattr(b, "text", "") for b in m["content"]) for m in _sb.messages[:4]]
+results.append(ok([_nostamp(m["content"]) if isinstance(m["content"], str) else "".join(getattr(b, "text", "") for b in m["content"]) for m in _sb.messages[:4]]
                   == ["你在吗", "在呢", "【定时任务】看看 Claude 窗口", "Claude 还在跑"]
                   and len(_sb.task_messages) == 4 and "look_screen" not in str(_sb.messages) and _sb.last_used > _lu,
                   "定时任务在单独的历史里做：和对方的对话里只留提醒和她的回答"))
@@ -1795,7 +1816,7 @@ _sys = B.build_system()
 results.append(ok("记录是过去，屏幕是现在" in _sys and "不是现在的情况" in _sys, "规则和标注：日记、备忘、想起的都是过去的情况，问现状先看屏幕"))
 
 # ---- 只用快捷键（默认）：没按快捷键时麦克风关着、什么都不识别；按了才听，说完就交给她；她说完不自动接着听
-S.AUTO_FOLLOW, S.WAKE_WORD = False, False
+SV.AUTO_FOLLOW, SV.WAKE_WORD = False, False
 import numpy as _npk, time as _tk
 class _HKMic:
     def __init__(self, target=None): self.proc, self.noise, self.cut, self.listens, self.on_pause, self.on_voice = object(), 7.0, False, 0, None, None
@@ -1808,10 +1829,10 @@ class _HKMic:
         _tk.sleep(0.05)
         return _npk.zeros(16000, dtype=_npk.float32)   # 一直"有人在说话"（比如开着视频）
 _hk_tr = []
-_saved = (V.pick_mic, V.set_mic_volume, V.EchoCancel, V.Mic, V.transcribe, V.warm, V.warm_tts, V.headphones)
-V.pick_mic, V.set_mic_volume, V.Mic, V.headphones = (lambda: None), (lambda src=None: None), _HKMic, (lambda: False)
+_saved = (L.pick_mic, L.set_mic_volume, V.EchoCancel, L.Mic, L.transcribe, V.warm, V.warm_tts, V.headphones)
+L.pick_mic, L.set_mic_volume, L.Mic, V.headphones = (lambda: None), (lambda src=None: None), _HKMic, (lambda: False)
 V.EchoCancel = lambda: NS(start=lambda: False, stop=lambda: None)
-V.transcribe = lambda audio, wake=False: (_hk_tr.append(wake), "帮我看看天气")[1]
+L.transcribe = lambda audio, wake=False: (_hk_tr.append(wake), "帮我看看天气")[1]
 V.warm = V.warm_tts = lambda: None
 _hks = FakeSpeaker(); _hks.sounded_since = lambda t: False
 hk = S.Monika(brain=B.Brain(client=Fake([resp([text("好的。")], "end_turn")])), speaker=_hks)
@@ -1826,12 +1847,12 @@ for _ in range(60):
     if hk.brain.messages: break
     _tk.sleep(0.05)
 _tk.sleep(0.5)
-results.append(ok(_before == (0, [], True) and bool(hk.brain.messages) and hk.brain.messages[0]["content"] == memory.VOICE_MARK + "帮我看看天气"
+results.append(ok(_before == (0, [], True) and bool(hk.brain.messages) and _nostamp(hk.brain.messages[0]["content"]) == memory.VOICE_MARK + "帮我看看天气"
                   and _hk_tr == [False] and hk.follow_until < _tk.time() + 1,
                   "只用快捷键：没按时麦克风关着、开着视频也不识别；按了才听，说完交给她（不当唤醒词认）；她答完不自动接着听"))
 hk.open_follow()
 results.append(ok(hk.follow_until < _tk.time() + 1, "只用快捷键：提醒、打字那轮念完后也不自动接着听"))
-(V.pick_mic, V.set_mic_volume, V.EchoCancel, V.Mic, V.transcribe, V.warm, V.warm_tts, V.headphones) = _saved
+(L.pick_mic, L.set_mic_volume, V.EchoCancel, L.Mic, L.transcribe, V.warm, V.warm_tts, V.headphones) = _saved
 
 # 锁屏时（hyprlock 在跑）点击、按键、切窗口都直接说清楚是锁屏，不再报"切不回前面"
 from hands import computer as _C
@@ -2009,8 +2030,8 @@ _bv.ask("词曲 李宗盛", via="voice"); _bv.ask("这句是打字的")
 _rows = memory._jsonl(sorted(memory.SESS.glob("*.jsonl"))[-1])
 results.append(ok([r.get("via") for r in _rows] == ["voice", "voice", "typed", "typed"] and _rows[0]["text"] == "词曲 李宗盛",
                   "对话日志每行都记这一轮的来源（语音、打字；她的回答跟着那一轮），文字本身不变"))
-results.append(ok(_bv.client.seen[0]["messages"][-1]["content"][-1]["text"] == memory.VOICE_MARK + "词曲 李宗盛"
-                  and _bv.client.seen[1]["messages"][-1]["content"][-1]["text"] == "这句是打字的", "给模型看的历史里语音的话带〔语音〕标记"))
+results.append(ok(_nostamp(_bv.client.seen[0]["messages"][-1]["content"][-1]["text"]) == memory.VOICE_MARK + "词曲 李宗盛"
+                  and _nostamp(_bv.client.seen[1]["messages"][-1]["content"][-1]["text"]) == "这句是打字的", "给模型看的历史里语音的话带〔语音〕标记"))
 _tr = CS._transcript(_rows)
 results.append(ok("对方（语音识别）：词曲 李宗盛" in _tr and "对方：这句是打字的" in _tr and "语音识别" in CS.INSTRUCTIONS,
                   "整理记忆时语音的话标成「对方（语音识别）」，提示词里有怎么对待它"))
@@ -2794,7 +2815,7 @@ print(f"（24 小时模拟用了 {_tS.time() - _t0s:.0f} 秒）")
 # 已经超的列在 _SIZE_OK 里，上限就是现在的长度：只许变短，拆小了就把这一项删掉
 import ast as _ast9
 FILE_MAX, FUNC_MAX = 1000, 100
-_SIZE_OK = {"core/brain.py:Brain._ask": 235, "server.py:Monika._voice_session": 165, "cli.py:main": 116, "skills/table.py:_do": 107}
+_SIZE_OK = {"cli.py:main": 116, "skills/table.py:_do": 107}
 _too_big = []
 for _p9 in sorted(p for p in ASSIST.rglob("*.py") if not {".venv", "dev", "__pycache__"} & set(p.relative_to(ASSIST).parts)):
     _src9 = _p9.read_text(encoding="utf-8")

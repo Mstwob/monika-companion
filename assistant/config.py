@@ -33,7 +33,8 @@ VOICE = os.environ.get("VA_VOICE", "zh-CN-XiaoxiaoNeural")
 # MONIKA_TTS=doubao / minimax / edge 只用指定的那家（出错仍退回 edge-tts）。
 TTS_ENGINE = os.environ.get("MONIKA_TTS", "auto").lower()
 TTS_MODEL = os.environ.get("MONIKA_TTS_MODEL", "speech-2.8-turbo")
-TTS_VOICE = os.environ.get("MONIKA_TTS_VOICE", "Chinese (Mandarin)_Warm_Girl")  # 温暖少女（用户 2026-12-12 试听后选的）。系统音色 ID，或自己克隆/设计的音色 ID
+TTS_VOICE_EN = os.environ.get("MONIKA_TTS_VOICE_EN", "Charming_Lady")  # 她整句说英文时用的音色（宣传片英文版那个，用户很喜欢）
+TTS_VOICE = os.environ.get("MONIKA_TTS_VOICE", "Chinese (Mandarin)_Gentle_Senior")  # 温柔学姐（用户 2026-12-16 试听 8 个后选的；之前是温暖少女 Warm_Girl）。英文配音用 Charming_Lady（用户很喜欢）。系统音色 ID，或自己克隆/设计的音色 ID
 DOUBAO_VOICE = os.environ.get("MONIKA_DOUBAO_VOICE", "zh_female_tianmeixiaoyuan_uranus_bigtts")  # 豆包 2.0 甜美小源（用户 2026-12-12 试听 13 个后选的）
 TTS_SPEED = float(os.environ.get("MONIKA_TTS_SPEED", "1.0"))      # 0.5–2
 TTS_EMOTION = os.environ.get("MONIKA_TTS_EMOTION", "")            # 可选：happy / sad / calm / whisper 等，空 = 让模型自己定
@@ -43,7 +44,7 @@ TTS_EMOTION = os.environ.get("MONIKA_TTS_EMOTION", "")            # 可选：hap
 # 直接听原始麦克风时用户本人 6 句的错字率是 1–2%。代价：她说话时不能用语音插话打断（cli /stop 和快捷键仍可以）。
 # 戴耳机时可以设 MONIKA_ECHO_CANCEL=1 再试。
 ECHO_CANCEL = os.environ.get("MONIKA_ECHO_CANCEL", "0") == "1"
-MIC_SOURCE = os.environ.get("MONIKA_MIC", "")  # 指定录音设备（pactl list sources short 里的名字）；空 = 自动（见 voice.pick_mic）
+MIC_SOURCE = os.environ.get("MONIKA_MIC", "")  # 指定录音设备（pactl list sources short 里的名字）；空 = 自动（见 listen.pick_mic）
 # 蓝牙耳机的麦克风贴着嘴，100% / 50% 时人声顶满量程（用户本人念句子错字率 52–90%），30% 时说话音量约 7400、Groq 0 错字。
 BT_MIC_VOLUME = float(os.environ.get("MONIKA_BT_MIC_VOLUME", "0.30"))
 MIC_VOLUME = float(os.environ.get("MONIKA_MIC_VOLUME", "0.25"))

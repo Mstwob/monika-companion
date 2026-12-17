@@ -26,9 +26,9 @@ import numpy as np
 ASSIST = Path(__file__).resolve().parent.parent  # assistant/（开发脚本放在 assistant/dev/ 里）
 sys.path.insert(0, str(ASSIST))
 
-from speech import voice
+from speech import listen
 
-OUT = voice.RUNTIME / "stt_samples"
+OUT = listen.RUNTIME / "stt_samples"
 SENTENCES = [
     "帮我打开谷歌浏览器，搜一下最新的人工智能消息。",
     "今天晚上想吃火锅，你帮我看看附近有什么好吃的店。",
@@ -83,11 +83,11 @@ def wav_bytes(audio: np.ndarray) -> bytes:
 
 def groq(model: str):
     def run(audio: np.ndarray) -> str:
-        old, voice.GROQ_MODEL = voice.GROQ_MODEL, model
+        old, listen.GROQ_MODEL = listen.GROQ_MODEL, model
         try:
-            return voice.transcribe_cloud(audio)
+            return listen.transcribe_cloud(audio)
         finally:
-            voice.GROQ_MODEL = old
+            listen.GROQ_MODEL = old
     return run
 
 
@@ -120,12 +120,12 @@ def cer(ref: str, hyp: str) -> float:
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     if "--replay" not in sys.argv:
-        voice.set_mic_volume(voice.pick_mic())  # 和 Monika 语音模式用同一个麦克风音量
+        listen.set_mic_volume(listen.pick_mic())  # 和 Monika 语音模式用同一个麦克风音量
     engines = {"Groq turbo（现在用的）": groq("whisper-large-v3-turbo"), "Groq large-v3": groq("whisper-large-v3")}
     if os.environ.get("VOLC_TTS_API_KEY"):
         engines["豆包大模型"] = doubao
-    if voice.local_model() is not None:
-        engines["本地 Whisper base"] = voice.transcribe_local
+    if listen.local_model() is not None:
+        engines["本地 Whisper base"] = listen.transcribe_local
     total = {name: [] for name in engines}
     dead = {}
     for i, sent in enumerate(SENTENCES, 1):

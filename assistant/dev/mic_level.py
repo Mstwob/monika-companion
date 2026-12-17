@@ -18,7 +18,7 @@ sys.path.insert(0, str(ASSIST))
 from config import RUNTIME
 
 LOG = RUNTIME / "mic_level.txt"  # 结果也写一份在这里（只有数字）
-SAVED = LOG.parent / "mic_volume.json"  # 每个麦克风量出来的合适音量，voice.set_mic_volume 启动时照着设
+SAVED = LOG.parent / "mic_volume.json"  # 每个麦克风量出来的合适音量，listen.set_mic_volume 启动时照着设
 _lines: list[str] = []
 
 
