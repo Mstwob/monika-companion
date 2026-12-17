@@ -12,6 +12,7 @@ name = "monika-in-your-heart"
 version = "0.1.0"
 description = "跑在 Linux 桌面上的 AI 伴侣兼助理：长期记忆、实时语音、读屏、操作电脑、主动开口"
 requires-python = ">=3.12"
+authors = [{ name = "Mstwob" }, { name = "Claude" }]
 dependencies = [
     "anthropic>=2.16",   # 调 Claude
     "aiohttp>=3.14",     # 后台服务的 WebSocket、cli 客户端
