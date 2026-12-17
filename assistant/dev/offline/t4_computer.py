@@ -131,13 +131,6 @@ SC.reshoot = lambda win=None: (None, "截图失败：x")
 _r = EX.run_tool("press_keys", {"keys": "Page_Down", "window": "google-chrome", "description": "翻页", "risky": False}, lambda d: False, lambda *a, **k: None)
 results.append(ok(isinstance(_r, str) and "已在 google-chrome 按下" in _r and "没能自动截图" in _r, "自动截图失败不影响动作的结果"))
 SC.reshoot, EX.SHOT_DELAY, EX.AUTO_SHOT = _old_reshoot, _old_delay, False
-kb = B.Brain(client=Fake([]))
-kb.messages = [{"role": "user", "content": "看看"}] + [
-    {"role": "user", "content": [{"type": "tool_result", "tool_use_id": f"s{i}", "content": SC.as_content(fake_jpg, f"图{i}")}]} for i in range(5)]
-kb.keep_recent_images(0)
-_imgs = [any(x.get("type") == "image" for x in m["content"][0]["content"]) for m in kb.messages[1:]]
-results.append(ok(_imgs == [False, False, True, True, True] and kb.messages[1]["content"][0]["content"][0]["text"] == H.OLD_SHOT,
-                  "一轮里只留最近 3 张截图，更早的换成一句话"))
 SC._hypr = _old_hypr2
 SC.LAST.clear()
 

@@ -124,7 +124,7 @@ class Boom(Fake):
     def create(self, **kw):
         if not self.script: raise RuntimeError("400 boom")
         return super().create(**kw)
-brain.collapse_old_turns(); before = len(brain.messages)
+brain.hist.collapse_old_turns(); before = len(brain.messages)
 brain.client = Boom([resp([call("t6", "run_shell", {"command": "echo a", "description": "x", "risky": False})], "tool_use")])
 r = brain.ask("会出错")
 results.append(ok(r.startswith("调用 Claude 出错") and len(brain.messages) == before, "报错后历史回滚到这轮之前"))

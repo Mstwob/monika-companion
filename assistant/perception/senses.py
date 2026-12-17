@@ -78,19 +78,29 @@ def _run(cmd: list[str], timeout: float = 2) -> str:
         return ""
 
 
+def _left(length: str, position: str) -> str:
+    """还剩多久（playerctl 给的是微秒）；直播、读不到时长的返回空。"""
+    try:
+        sec = (int(float(length)) - int(float(position))) / 1e6
+    except ValueError:
+        return ""
+    return f"（还剩约 {max(1, round(sec / 60))} 分钟）" if int(float(length)) > 0 and sec >= 0 else ""
+
+
 def _media() -> str:
-    out = _run(["playerctl", "-a", "metadata", "--format", "{{status}}\t{{playerName}}\t{{artist}}\t{{title}}"])
+    out = _run(["playerctl", "-a", "metadata", "--format",
+                "{{status}}\t{{playerName}}\t{{artist}}\t{{title}}\t{{mpris:length}}\t{{position}}"])
     playing = []
     for line in out.splitlines():
         parts = line.split("\t")
-        if len(parts) != 4 or parts[0] != "Playing":
+        if len(parts) != 6 or parts[0] != "Playing":
             continue
-        _st, player, artist, title = parts
+        _st, player, artist, title, length, position = parts
         if screen.blocked({"class": player, "title": title}):
             playing.append(f"{player} 在放东西")
             continue
         what = " - ".join(x for x in (artist.strip(), title.strip()) if x)[:60]
-        playing.append(f"{player} 在放：{what}" if what else f"{player} 在放东西")
+        playing.append(f"{player} 在放：{what}{_left(length, position)}" if what else f"{player} 在放东西")
     return "；".join(playing[:2])
 
 

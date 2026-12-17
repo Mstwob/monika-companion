@@ -7,7 +7,9 @@
 - 大脑、提示词、记忆、回想、定时任务都是真的代码；模型是真的（会花钱，一遍几分钱到两三毛，结果里写了多少）。
 - 数据全在临时目录里：不碰真实的 memory/、sessions/、logs/、tasks.json、花费账本（评测花的钱不占她每天的额度）。
 - 电脑是假的：run_shell、看屏幕、鼠标键盘、浏览器都换成每个任务自己写好的回答，不会真的动这台电脑。
-- 每个任务有几条"检查"，都是代码判断的（调了哪个工具、参数里有没有某个词、回答里有没有某个词），不用模型打分。
+- 每个任务有几条"检查"，大多是代码判断的（调了哪个工具、参数里有没有某个词、回答里有没有某个词）。
+  语气、像不像人这种判不了的（v1–v5、d2–d4）让 Haiku 答是/否：每题问 JUDGE_VOTES 次取多数，几次意见不一的记下来，
+  结果里的「裁判意见不一」就是裁判自己的噪音：它高的时候，那几项的通过/没过本身就不可信。
 
 用法：
   .venv/bin/python dev/eval.py                 # 全部跑一遍，和上次比
@@ -15,7 +17,9 @@
   .venv/bin/python dev/eval.py --only a3,m2    # 只跑其中几个
   .venv/bin/python dev/eval.py --model sonnet  # 换模型跑（default / haiku / sonnet / opus / fable）
   .venv/bin/python dev/eval.py --runs 3        # 每个任务跑 3 次（模型每次回答不一样，看稳不稳）
-结果存在 .runtime/eval/时间.json。新增任务：往 SCENARIOS 里加一条。
+  .venv/bin/python dev/eval.py --runs 3 --baseline   # 跑完把这次存成基线；以后有基线就和基线比，没有才和上一次比
+结果存在 .runtime/eval/时间.json，基线是 .runtime/eval/baseline.json。新增任务：往 SCENARIOS 里加一条。
+改提示词前后比较要用 --runs 3：单跑一次时一个任务过没过和运气差不多，通过率差不到一半的只算波动。
 """
 import argparse
 import datetime as dt
@@ -90,6 +94,7 @@ class Run:
         self.steps = 0
         self.error = ""
         self.said = ""
+        self.votes: list[tuple[int, int]] = []   # 每次 judge：(说是的票数, 总票数)
 
     @property
     def final(self) -> str:
@@ -216,14 +221,21 @@ def has(pat: str, text: str) -> bool:
 JUDGE: dict = {"client": None}
 
 
+JUDGE_VOTES = 3   # 每题问裁判几次取多数（单问一次时同一个回答两次判的结果可能不一样）
+
+
 def judge(r: "Run", question: str) -> bool:
-    """语气、像不像人这种正则判不了的，让 Haiku 读她的回答答一个是/否（花费算进这次任务）。"""
-    resp = JUDGE["client"].messages.create(
-        model=B.MODEL, max_tokens=4, thinking={"type": "disabled"},
-        system="你在评测一个 AI 恋人角色的回答。读对方说的话和她的回答，只回答一个字：是 或 否。",
-        messages=[{"role": "user", "content": f"对方说：{r.said}\n她回答：{r.final}\n\n问题：{question}"}])
-    r.usd += BG.cost(resp.usage)
-    return "".join(getattr(b, "text", "") for b in resp.content).strip().startswith("是")
+    """语气、像不像人这种正则判不了的，让 Haiku 读她的回答答是/否，问 JUDGE_VOTES 次取多数（花费算进这次任务）。"""
+    yes = 0
+    for _ in range(JUDGE_VOTES):
+        resp = JUDGE["client"].messages.create(
+            model=B.MODEL, max_tokens=4, thinking={"type": "disabled"},
+            system="你在评测一个 AI 恋人角色的回答。读对方说的话和她的回答，只回答一个字：是 或 否。",
+            messages=[{"role": "user", "content": f"对方说：{r.said}\n她回答：{r.final}\n\n问题：{question}"}])
+        r.usd += BG.cost(resp.usage)
+        yes += "".join(getattr(b, "text", "") for b in resp.content).strip().startswith("是")
+    r.votes.append((yes, JUDGE_VOTES))
+    return yes * 2 > JUDGE_VOTES
 
 
 ADVICE = r"(^|\n)\s*(\d[.、)]|[-•])|首先|其次|建议你|你可以试试|可以试试|不妨|要不要我|需要我|我可以帮你"
@@ -554,8 +566,8 @@ def run_one(sc: dict, client) -> Run:
             run.replies.append(reply)
         if sc.get("consolidate"):   # 这一段聊完以后整理记忆（检查整理出来的东西）
             CS.maybe_run(client, force=True)
-        if brain._compact_thread is not None and brain._compact_thread.is_alive():
-            brain._compact_thread.join(30)
+        if brain.main._compact_thread is not None and brain.main._compact_thread.is_alive():
+            brain.main._compact_thread.join(30)
     except Exception as e:   # 一个任务出错不能让整批停下
         run.error = f"{type(e).__name__}: {e}"[:300]
     finally:
@@ -569,12 +581,40 @@ def run_one(sc: dict, client) -> Run:
     return run
 
 
+def compare(rows: list) -> None:
+    """和基线比（没有基线就和上一次完整的结果比）。每个任务比通过率；差不到一半的只算波动，单跑一次时没法区分。"""
+    base = OUT / "baseline.json"
+    prev = [p for p in sorted(OUT.glob("*.json")) if p.name != "baseline.json"]
+    ref = base if base.exists() else (prev[-1] if prev else None)
+    if ref is None:
+        return
+    try:
+        old = json.loads(ref.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    was, now = {}, {}
+    for r in old.get("rows", []):
+        was.setdefault(r["id"], []).append(r["pass"])
+    for r in rows:
+        now.setdefault(r["id"], []).append(r["pass"])
+    rate = lambda v: sum(v) / len(v)
+    diff = {k: rate(now[k]) - rate(was[k]) for k in now if k in was}
+    worse = [k for k, d in diff.items() if d <= -0.5]
+    better = [k for k, d in diff.items() if d >= 0.5]
+    noise = [k for k, d in diff.items() if d and abs(d) < 0.5]
+    print(f"和{'基线' if ref == base else '上次'}（{old.get('time', ref.stem)}，{old.get('model')}，× {old.get('runs', 1)}，"
+          f"{old.get('passed')}/{old.get('total')}）比："
+          + (f"变差 {'、'.join(worse)}；" if worse else "没有明显变差的；") + (f"变好 {'、'.join(better)}" if better else "没有明显变好的")
+          + (f"；波动 {'、'.join(noise)}" if noise else ""))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="评测 Monika（真实 Claude，假电脑，临时目录）")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--only", default="")
     ap.add_argument("--model", default="default", choices=list(B.MODEL_CHOICES))
     ap.add_argument("--runs", type=int, default=1)
+    ap.add_argument("--baseline", action="store_true", help="跑完把这次存成基线（只在全部任务都跑时）")
     a = ap.parse_args()
     if a.list:
         for sc in SCENARIOS:
@@ -607,7 +647,8 @@ def main() -> int:
             rows.append({"id": sc["id"], "group": sc["group"], "what": sc["what"], "run": i + 1, "pass": ok,
                          "checks": [{"label": l, "pass": p} for l, p in checks], "error": run.error, "usd": round(run.usd, 5),
                          "calls": run.steps, "seconds": round(time.time() - t1, 1), "tools": [n for n, _ in run.calls],
-                         "tool_args": [[n, x] for n, x in run.calls][:40], "asked": run.asked, "replies": run.replies})
+                         "tool_args": [[n, x] for n, x in run.calls][:40], "asked": run.asked, "replies": run.replies,
+                         "votes": run.votes})
             print(f"{'通过' if ok else '没过'}  {sc['id']:4} {sc['what']}  （{run.steps} 次调用，${run.usd:.4f}，{time.time() - t1:.0f} 秒）")
             for label, p in checks:
                 if not p:
@@ -625,23 +666,11 @@ def main() -> int:
     print(f"\n{passed}/{len(rows)} 通过；" + "，".join(f"{g} {sum(v)}/{len(v)}" for g, v in by.items())
           + f"；花了 ${usd:.3f}，用时 {time.time() - t0:.0f} 秒")
     OUT.mkdir(parents=True, exist_ok=True)
-    prev = sorted(OUT.glob("*.json"))
-    if prev and not a.only:   # 和上一次完整的结果比：哪些变了
-        try:
-            old = json.loads(prev[-1].read_text(encoding="utf-8"))
-            was = {}
-            for r in old["rows"]:
-                was.setdefault(r["id"], []).append(r["pass"])
-            now = {}
-            for r in rows:
-                now.setdefault(r["id"], []).append(r["pass"])
-            rate = lambda v: sum(v) / len(v)
-            worse = [k for k in now if k in was and rate(now[k]) < rate(was[k])]
-            better = [k for k in now if k in was and rate(now[k]) > rate(was[k])]
-            print(f"和上次（{prev[-1].stem}，{old.get('model')}，{old['passed']}/{old['total']}）比："
-                  + (f"变差 {'、'.join(worse)}；" if worse else "没有变差的；") + (f"变好 {'、'.join(better)}" if better else "没有变好的"))
-        except (OSError, ValueError, KeyError):
-            pass
+    split = [v for r in rows for v in r["votes"] if 0 < v[0] < v[1]]
+    if any(r["votes"] for r in rows):
+        print(f"裁判意见不一：{len(split)}/{sum(len(r['votes']) for r in rows)} 次（每题问 {JUDGE_VOTES} 次，这些次没有全票）")
+    if not a.only:
+        compare(rows)
     out = OUT / f"{time.strftime('%Y%m%d-%H%M%S')}{'-part' if a.only else ''}.json"
     if a.only:   # 只跑了一部分的不当成"上一次"来比
         out = OUT / "part" / out.name
@@ -649,6 +678,9 @@ def main() -> int:
     out.write_text(json.dumps({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "model": a.model, "runs": a.runs, "passed": passed,
                                "total": len(rows), "usd": round(usd, 4), "rows": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"详细结果：{out}")
+    if a.baseline and not a.only:
+        (OUT / "baseline.json").write_text(out.read_text(encoding="utf-8"), encoding="utf-8")
+        print(f"已存成基线：{OUT / 'baseline.json'}")
     return 0 if passed == len(rows) else 1
 
 

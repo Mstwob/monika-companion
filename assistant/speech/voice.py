@@ -475,8 +475,10 @@ class Splitter:
 
 
 class Clip(str):
-    """提前合成好的短音（speech/ack.py 的"嗯……"）：放的时候 on_start 收到的是它，服务据此只动嘴、不出字、不算首句耗时。"""
+    """提前合成好的短音（speech/ack.py 的"嗯……"）：放的时候 on_start 收到的是它，服务据此只动嘴、不出字、不算首句耗时。
+    它只是垫话：正文一来就让路——还没放的不放了，正在放的等正文的声音准备好就停掉（Speaker._wait_clip）。"""
     clip = True
+    queued = 0.0   # 排进队列的时刻
 
 
 class Speaker:
@@ -492,6 +494,7 @@ class Speaker:
         self.sounding = False     # 这会儿扬声器/耳机里正在出她的声音
         self.sound_end = 0.0      # 上一句放完的时刻
         self.hold_until = 0.0     # 这之前先别出声（对方可能话还没说完，speech/turn.py）；stop() 时清零
+        self.said_at = 0.0        # 上一次 say() 的时刻（垫话排队之后来了正文，垫话就不放了）
         self.cond = threading.Condition()
         self.proc: subprocess.Popen | None = None
         self.synth_q: queue.Queue = queue.Queue()
@@ -505,15 +508,21 @@ class Speaker:
             return
         with self.cond:
             self.pending += 1
+            self.said_at = time.time()
             self.synth_q.put((self.gen, text))
 
     def play_clip(self, path: str, text: str) -> None:
         """放一个现成的音频文件（不合成），排在队列里。播放线程放完会删文件，所以放的是一份拷贝。"""
         tmp = tempfile.mktemp(suffix=os.path.splitext(path)[1] or ".mp3")
         shutil.copyfile(path, tmp)
+        clip = Clip(text)
+        clip.queued = time.time()
         with self.cond:
+            if self.pending:   # 检查完到这里之间正文已经来了：不放
+                os.remove(tmp)
+                return
             self.pending += 1
-            self.play_q.put((self.gen, tmp, Clip(text)))
+            self.play_q.put((self.gen, tmp, clip))
 
     def stop(self) -> None:
         with self.cond:
@@ -630,9 +639,33 @@ class Speaker:
             except queue.Empty:
                 break
 
+    def _speech_ready(self, gen: int) -> bool:
+        """队列里已经有这一代正文的声音能放了（合成好的文件，或流式已经收到第一段）。"""
+        with self.play_q.mutex:
+            items = list(self.play_q.queue)
+        return any(g == gen and not isinstance(t, Clip) and (not isinstance(p, queue.Queue) or p.qsize() > 0)
+                   for g, p, t in items)
+
+    def _wait_clip(self, proc: subprocess.Popen, gen: int, text: str) -> None:
+        """放垫话：放完，或者正文的声音准备好了就停掉它（不让真正的第一句排在垫话后面）。"""
+        t_end = time.time() + play_timeout(text)
+        while proc.poll() is None:
+            if gen != self.gen or self._speech_ready(gen):
+                proc.kill()
+                return
+            if time.time() > t_end:
+                proc.kill()
+                print("(朗读超时：声音没放出来，检查扬声器/PipeWire)")
+                return
+            time.sleep(0.03)
+
     def _play_loop(self) -> None:
         while True:
             gen, path, text = self.play_q.get()
+            if isinstance(text, Clip) and self.said_at > text.queued:   # 垫话还没放，正文已经来了：不放了
+                os.remove(path)
+                self._done(gen)
+                continue
             while time.time() < self.hold_until and gen == self.gen:  # 对方可能话还没说完：先等等
                 time.sleep(0.05)
             if isinstance(path, queue.Queue):   # 流式的句子
@@ -660,6 +693,9 @@ class Speaker:
                     self.sounding = True
                 if self.on_start:
                     self.on_start(text)
+                if isinstance(text, Clip):
+                    self._wait_clip(proc, gen, text)
+                    continue
                 try:
                     proc.wait(timeout=play_timeout(text))
                 except subprocess.TimeoutExpired:

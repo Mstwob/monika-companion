@@ -338,6 +338,18 @@ _w5 = PA.reason(D(12, 12, 10, 4), {**ST.load(), "proactive": {}, "together": {"w
 results.append(ok(_wk(_w1) != "watch" and _wk(_w2) != "watch" and _w3 and _w3[0] == "watch" and "猫咪合集" in _w3[1] and "together start" in _w3[1]
                   and (_w4 or ("",))[0] != "watch" and (_w5 or ("",))[0] != "watch",
                   "对方放同一个视频好几分钟了才问要不要一起看；同一个只问一次，已经在陪看就不问"))
+ST.save({**ST.load(), "proactive": {}}); PA._watch.update(what="", since=None)
+_song = lambda left: f"spotify 在放：周杰伦 - 晴天（还剩约 {left} 分钟）"
+_s1 = [PA.reason(D(12, 12, 11, m), ST.load(), P(), _song(4 - m)) for m in (0, 1, 2, 3)]
+PA._watch.update(what="", since=None)
+_ep = lambda left: f"bilibili 在放：葬送的芙莉莲 第5集（还剩约 {left} 分钟）"
+_s2 = [PA.reason(D(12, 12, 11, 10 + m), ST.load(), P(), _ep(24 - m)) for m in (0, 2, 4)]   # 还剩几分钟一直在变，不算换了一个
+PA.mark("watch", (_s2[-1] or ("", ""))[1], D(12, 12, 11, 14))
+PA._watch.update(what="", since=None)
+_s3 = [PA.reason(D(12, 13, 11, m), {**ST.load(), "proactive": {**ST.load()["proactive"], "last_at": ""}}, P(), _ep(20 - m)) for m in (0, 4)]
+results.append(ok(all(_wk(r) != "watch" for r in _s1) and _wk(_s2[2]) == "watch" and _wk(_s2[1]) != "watch" and _wk(_s3[1]) == "watch"
+                  and SE._left("240000000", "180000000") == "（还剩约 1 分钟）" and SE._left("0", "5") == "" and SE._left("", "5") == "",
+                  "剩下不到 10 分钟的（一首歌、快放完的视频）不问要不要一起看；还剩多久在变不算换了一个；第二天同一个视频可以再问"))
 ST.save(_st_saved); PA._watch.update(what="", since=None)
 
 # ---- 12) 主动轮次：不打扰就不留痕迹；开口了不把提示记成对方的话，花费算任务额

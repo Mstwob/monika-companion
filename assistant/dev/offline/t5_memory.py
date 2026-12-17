@@ -7,10 +7,10 @@ H.HISTORY_MAX, H.COMPACT_KEEP = 6, 2
 cb = B.Brain(client=Fake([resp([text(f"回答{i}")], "end_turn") for i in range(3)] + [resp([text("他说想去镰仓，我答应周末查车票。")], "end_turn")]
                          + [resp([text("回答3")], "end_turn")]))
 for i in range(3): cb.ask(f"第{i}句，想去镰仓")
-results.append(ok(len(cb.messages) == 6 and cb._compact_thread is None and cb.earlier == "", "历史没超过上限：不裁、不压缩"))
+results.append(ok(len(cb.messages) == 6 and cb.main._compact_thread is None and cb.earlier == "", "历史没超过上限：不裁、不压缩"))
 cb.client.script.insert(0, cb.client.script.pop(3 - 3 + 1))  # 下一次是回答3，再下一次才是摘要
 cb.ask("第3句")
-cb._compact_thread.join(5)
+cb.main._compact_thread.join(5)
 _cs = cb.client.seen[-1]
 results.append(ok(len(cb.messages) == 2 and _nostamp(cb.messages[0]["content"]) == "第3句" and cb.earlier == "TA说想去镰仓，我答应周末查车票。"
                   and "第0句，想去镰仓" in _cs["messages"][0]["content"] and "回答2" in _cs["messages"][0]["content"] and "tools" not in _cs,
@@ -24,7 +24,7 @@ class _Boom:
     def messages(self): return self
     def create(self, **kw): raise ConnectionError("没网")
 _real = cb.client; cb.client = _Boom(); cb.earlier = ""
-cb._compact("对方：帮我记着车票 4200 日元\n（Monika 用了 look_screen：{}）\nMonika：记住啦", cb._gen)
+cb.main._compact("对方：帮我记着车票 4200 日元\n（Monika 用了 look_screen：{}）\nMonika：记住啦", cb.main._gen)
 results.append(ok("4200" in cb.earlier and "look_screen" not in cb.earlier, "压缩调用失败：留下双方原话（截短），不是全忘"))
 cb.client = _real; cb.last_used = __import__("time").time() - 5 * 3600; _n_before = len(cb.messages)
 cb.client.script.append(resp([text("好久不见")], "end_turn"))
@@ -61,7 +61,7 @@ H.COMPACT, H.HISTORY_TOKENS, H.COMPACT_TOKENS = True, 300, 120
 _tb = B.Brain(client=Fake([resp([text("好" * 100)], "end_turn") for _ in range(3)] + [resp([text("备忘")], "end_turn")]))
 for _q in ("第一句" + "啊" * 50, "第二句", "第三句"):
     _tb.ask(_q)
-if _tb._compact_thread: _tb._compact_thread.join(5)
+if _tb.main._compact_thread: _tb.main._compact_thread.join(5)
 H.COMPACT, H.HISTORY_TOKENS, H.COMPACT_TOKENS = _oh2
 results.append(ok(len(_tb.messages) < 6 and _tb.messages[0]["role"] == "user" and _tb.earlier == "备忘",
                   "历史按 token 算：条数不多但内容超了也压缩"))
@@ -76,6 +76,14 @@ results.append(ok([_nostamp(m["content"]) if isinstance(m["content"], str) else 
                   == ["你在吗", "在呢", "【定时任务】看看 Claude 窗口", "Claude 还在跑"]
                   and len(_sb.task_messages) == 4 and "look_screen" not in str(_sb.messages) and _sb.last_used > _lu,
                   "定时任务在单独的历史里做：和对方的对话里只留提醒和她的回答"))
+_hs = H.History()                       # 不靠 Brain 也能用
+_hs.mark_start(); _g1, _cs1 = _hs._gen, _hs.context_since
+_hs.messages = [{"role": "user", "content": "嗨"}]; _hs.context_since = ""; _hs.mark_start()
+_sb.side.last_ctx = 10 ** 6             # 定时任务那段上次用了很多 token，不影响和对方那段要不要压缩
+_n_main = len(_sb.main.messages); _sb.main.trim()
+results.append(ok(_g1 == 1 and _cs1 and _hs._gen == 1 and _hs.context_since and _sb.hist is _sb.main and _sb.main.last_ctx < 10 ** 6
+                  and len(_sb.main.messages) == _n_main and _sb.main._compact_thread is None,
+                  "历史是独立的：单独建得起来；两段历史各记各的用量，定时任务那段的不让和对方的对话被压缩"))
 results.append(ok(not EX.is_risky({"command": 'ls -d */ | grep -i -E "mv|song"'}) and not EX.is_risky({"command": "which wtype"})
                   and not EX.is_risky({"command": "tail -80 .runtime/server.log"}) and EX.is_risky({"command": 'cat ".env"'})
                   and EX.is_risky({"command": "cat .runtime/token"}) and EX.is_risky({"command": 'bash -c "rm -rf x"'})
@@ -286,7 +294,7 @@ _sysd = _ctx(_bb.client.seen[0])
 results.append(ok("这句话让你想起的" in _sysd and "想买二手相机" in _sysd and "想买二手相机" not in str(_bb.client.seen[0]["system"])
                   and B.TURN_MARK not in str(_bb.messages),
                   "大脑：每轮自动回想的内容跟在这句话前面（不进 system），这轮完了历史里只留原话"))
-_b1 = B.Brain(client=Fake([])); _b1.resume = True; _b1.earlier = "前面聊过相机"; _b1.context_since = "2026-01-01T00:00:00"; _b1._save_earlier()
+_b1 = B.Brain(client=Fake([])); _b1.resume = True; _b1.earlier = "前面聊过相机"; _b1.main.context_since = "2026-01-01T00:00:00"; _b1.main._save_earlier()
 memory.log("user", "刚才说到哪了", "typed"); memory.log("assistant", "说到相机呀", "typed")
 _b2 = B.Brain(client=Fake([resp([text("嗯嗯")], "end_turn")])); _b2.resume = True
 _b2.ask("接着说")

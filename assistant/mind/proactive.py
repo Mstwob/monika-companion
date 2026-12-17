@@ -32,18 +32,27 @@ FOLLOWUP_DAYS = 3  # 惦记的事到点后这么多天内会主动问；再久�
 
 
 WATCH_AFTER = 180  # 对方放同一个视频/歌这么多秒以后，她才问要不要一起看
+WATCH_LEFT = 10    # 剩下不到这么多分钟就不问了：陪看每几分钟才看一眼，一首歌、快放完的视频一起看没意义
 _watch: dict = {"what": "", "since": None}  # 对方正在放的东西、从什么时候开始放的（只在内存里）
-MEDIA_RE = re.compile(r"^(.+?) 在放：(.+)$")
+MEDIA_RE = re.compile(r"^(.+?) 在放：(.+?)(?:（还剩约 (\d+) 分钟）)?$")
+
+
+def _asked_today(st: dict, now: dt.datetime) -> list:
+    pr = st.get("proactive") or {}
+    return pr.get("watch") or [] if pr.get("watch_day") == now.date().isoformat() else []
 
 
 def _watching(now: dt.datetime, media: str, st: dict) -> str:
-    """对方在放的东西已经放了 WATCH_AFTER 秒、今天还没为它问过、也没在陪看：返回它（"播放器：标题"），否则空。"""
+    """对方在放的东西已经放了 WATCH_AFTER 秒、剩下的够一起看、今天还没为它问过、也没在陪看：返回它（"播放器：标题"），否则空。
+    读不到还剩多久（直播、有的播放器）就只看放了多久。"""
     m = MEDIA_RE.match((media or "").split("；")[0])
     what = f"{m.group(1)}：{m.group(2)}" if m else ""
     if what != _watch["what"]:
         _watch.update(what=what, since=now)
         return ""
-    if not what or state.together(now, st) or (st.get("proactive") or {}).get("watch") == what:
+    if not what or state.together(now, st) or what in _asked_today(st, now):
+        return ""
+    if m.group(3) and int(m.group(3)) < WATCH_LEFT:
         return ""
     return what if (now - _watch["since"]).total_seconds() >= WATCH_AFTER else ""
 
@@ -102,8 +111,9 @@ def mark(kind: str, why: str, now: dt.datetime) -> None:
         pr.update(count=pr.get("count", 0) + 1, last_at=now.strftime(state.FMT))
         if kind in ("night", "morning", "feeling"):
             pr[kind] = day
-        if kind == "watch":
-            pr["watch"] = _watch["what"]  # 同一个视频/歌只问一次
+        if kind == "watch":   # 同一个视频今天只问一次
+            pr["watch"] = _asked_today(d, now) + [_watch["what"]]
+            pr["watch_day"] = day
         state.save(d)
     if kind == "want":
         state.tried_want(why, now)

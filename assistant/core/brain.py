@@ -296,8 +296,9 @@ class _Turn:
         self.limit, self.job_at = MAX_STEPS, 0  # 步数上限；这一段开始时 job 勾到第几步（_open_turn 里填）
 
 
-class Brain(History):
-    """emit(type, **data)：往外报事件；confirm(description) -> bool：风险操作问用户。"""
+class Brain:
+    """emit(type, **data)：往外报事件；confirm(description) -> bool：风险操作问用户。
+    历史在两个 History 里：main 是和对方聊的，side 是定时任务、她自己做事那段；hist 指着这一轮正在用的那段。"""
 
     def __init__(self, emit: Callable = _noop, confirm: Callable[[str], bool] = lambda d: False, client=None):
         self.emit, self.confirm = emit, confirm
@@ -314,24 +315,48 @@ class Brain(History):
             client = make_client()
         self.client = client
         self.last_api = 0.0  # 上次用这条连接的时刻（预热用）
-        self.messages: list = []
+        self.main, self.side = History(client), History(client, side=True)
+        self.hist = self.main
         self.last_used = 0.0
-        self.resume = False  # 正式服务设成 True：启动后的第一轮接上半小时内的对话（memory.recent_turns）
         self.base_tools = TOOLS + MEMORY_TOOLS
         self.tools = self.base_tools + [WEB_SEARCH_TOOL]
         self.cost_in = self.cost_out = 0
         self.cancel = threading.Event()
         self.last_turn: dict | None = None  # 上一轮在 messages 里从哪开始、做没做事、说没说话、是不是被打断的（withdraw_last 用）
         self.last_error = ""  # 这一轮调 Claude 出错的原因（没出错是空串）
-        self.earlier = ""     # 这次对话里已经裁掉的部分的摘要（上下文压缩），上下文清空时一起清
-        self._gen = 0         # 上下文每清空一次加一：清空前起的压缩线程回来晚了，结果不要
-        self._compact_lock = threading.Lock()
-        self._compact_thread = None
-        self.context_since = ""  # 现在这段上下文是从什么时候开始的（ISO）：自动回想不带这之后的原话，它们就在对话里
-        self.task_messages: list = []  # 定时任务单独的一段历史：每 5 分钟巡看一次也不会把对方的话挤出去
-        self._side = False   # 正在跑定时任务那段历史
-        self.last_ctx = 0    # 上一次调用实际输入了多少 token（含 system、工具、截图）
         self.cache_at = -1   # 这一轮在历史的哪一条上打缓存标记（_cache_point）
+
+    # 外面（服务、测试）常用的几样直接从 Brain 上取
+    @property
+    def messages(self) -> list:
+        """这一轮正在用的那段历史。"""
+        return self.hist.messages
+
+    @messages.setter
+    def messages(self, v: list) -> None:
+        self.hist.messages = v
+
+    @property
+    def task_messages(self) -> list:
+        return self.side.messages
+
+    @property
+    def earlier(self) -> str:
+        """和对方的对话里已经裁掉的部分的摘要（定时任务那段也看这个：system 里放的是和对方的事）。"""
+        return self.main.earlier
+
+    @earlier.setter
+    def earlier(self, v: str) -> None:
+        self.main.earlier = v
+
+    @property
+    def resume(self) -> bool:
+        """正式服务设成 True：启动后的第一轮接上重启前的对话，摘要存文件。"""
+        return self.main.persist
+
+    @resume.setter
+    def resume(self, v: bool) -> None:
+        self.main.persist = v
 
     def warm(self, every: float = 25) -> None:
         """让到 Claude 的连接保持着（另起线程发一个不花钱的小请求）。对方开口、按快捷键、人在电脑前时调；
@@ -453,7 +478,7 @@ class Brain(History):
         proactive 轮里她要是回「（不打扰）」，这轮就当没发生过，返回空串；定时任务回「（不打扰）」也返回空串（不出声）。
         定时任务（kind="task"）在单独的一段历史里跑，做完只把那句提醒和她的回答放回和对方的对话里。
         步骤：接上上下文（_begin_context）→ 这句话放进历史（_open_turn）→ 工具循环（_steps）→ 收尾（_close_turn）。"""
-        if kind in ("task", "self") and not self._side:
+        if kind in ("task", "self") and not self.hist.side:
             return self._ask_side(text, kind, images, via)
         gap = self._begin_context()
         t = _Turn(kind, via, channel)
@@ -465,11 +490,11 @@ class Brain(History):
     def _ask_side(self, text: str, kind: str, images: list | None, via: str) -> str:
         """定时任务、自己找事做（kind="self"）在单独那段历史里跑。
         自己做的事记在 state 的"做过的事"里，不放回和对方的对话；定时任务只把那句提醒和她的回答放回去。"""
-        main, self.messages, self._side = self.messages, self.task_messages, True
+        self.hist = self.side
         try:
             final = self._ask(text, kind, images, via)
         finally:
-            self.task_messages, self.messages, self._side = self.messages, main, False
+            self.hist = self.main
         if kind == "task" and final and not self.last_error and (not self.messages or self.messages[-1]["role"] == "assistant"):
             self.messages += [{"role": "user", "content": text}, {"role": "assistant", "content": final}]
         return final
@@ -478,39 +503,17 @@ class Brain(History):
         """一轮开始前把上下文准备好：服务刚启动就接上重启前的对话、（设了的话）停聊太久就清空、整理上一轮留下的东西。
         返回和上一句隔了多少秒（时间戳里写"隔了多久"用）。"""
         gap = time.time() - self.last_used if self.last_used else 0.0
-        if self._side:
-            pass
-        elif self.resume and not self.last_used and not self.messages:
-            # 服务刚启动：接着重启前的对话聊（原来重启一次她就只剩"上次聊到的最后几句"，前后对不上）
-            self.messages = memory.recent_turns(CONTEXT_IDLE_RESET or history.RESUME_WINDOW, history.HISTORY_MAX)
-            tail = self._tail_tokens()
-            if self.messages and tail[0] > history.COMPACT_TOKENS:
-                starts = [i for i, m in enumerate(self.messages) if _turn_start(m)]
-                del self.messages[:next((i for i in starts if tail[i] <= history.COMPACT_TOKENS), starts[-1])]
-            try:  # 重启前这段对话已经压缩过的话，摘要也接上
-                saved = json.loads(history.EARLIER_FILE.read_text(encoding="utf-8"))
-                if self.messages and (not CONTEXT_IDLE_RESET or time.time() - saved.get("t", 0) < CONTEXT_IDLE_RESET):
-                    self.earlier, self.context_since = saved.get("text", ""), saved.get("since", "")
-            except (OSError, ValueError):
-                pass
-        elif CONTEXT_IDLE_RESET and time.time() - self.last_used > CONTEXT_IDLE_RESET:
-            self.messages = []  # MONIKA_CONTEXT_MINUTES 设了才会停聊就清空；默认 0 = 不清空
-        if self._side:
-            pass
-        elif not self.messages:
-            self.earlier, self._gen = "", self._gen + 1
-            self.context_since = time.strftime("%Y-%m-%dT%H:%M:%S")
-            self._save_earlier()
-        elif not self.context_since:
-            self.context_since = time.strftime("%Y-%m-%dT%H:%M:%S")
-        if not self._side:
+        if not self.hist.side:
+            if self.resume and not self.last_used and not self.messages:
+                self.main.resume_recent(CONTEXT_IDLE_RESET or history.RESUME_WINDOW, CONTEXT_IDLE_RESET)
+            elif CONTEXT_IDLE_RESET and time.time() - self.last_used > CONTEXT_IDLE_RESET:
+                self.messages = []  # MONIKA_CONTEXT_MINUTES 设了才会停聊就清空；默认 0 = 不清空
+            self.main.mark_start()
             self.last_used = time.time()
         self.last_error = ""
         self.cancel.clear()
         self.messages = [strip_context(m) for m in self.messages]  # 上一轮的背景只给上一轮看（正常在一轮结束时已经拿掉了）
-        self.drop_old_thinking()
-        self.drop_old_images()
-        self.collapse_old_turns()
+        self.hist.tidy()
         return gap
 
     def _open_turn(self, t: "_Turn", text: str, images: list | None, gap: float, voice_reply: bool) -> None:
@@ -522,7 +525,7 @@ class Brain(History):
             try:
                 prev = next((m["content"] for m in reversed(self.messages) if _turn_start(m) and isinstance(m["content"], str)), "")
                 prev = STAMP_RE.sub("", prev).replace(memory.VOICE_MARK, "")[:200]
-                recalled = recall.auto(text, before=self.context_since, skip_mem=memory.inlined(),
+                recalled = recall.auto(text, before=self.main.context_since, skip_mem=memory.inlined(),
                                        context=f"{prev} {presence.cue()}".strip(),        # 刚才在聊的、对方眼前的东西也会勾起回忆
                                        on_dates=state.user_gap() >= GAP_NOTE)    # 对方隔了一阵再来：想起快到的日子
             except Exception as e:
@@ -617,7 +620,7 @@ class Brain(History):
         _c = budget.cost(resp.usage, model)
         self.spent = budget.add(_c, kind_budget)
         u = resp.usage
-        self.last_ctx = (u.input_tokens or 0) + (getattr(u, "cache_read_input_tokens", 0) or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0)
+        self.hist.last_ctx = (u.input_tokens or 0) + (getattr(u, "cache_read_input_tokens", 0) or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0)
         audit("call", model=model, input=u.input_tokens, output=u.output_tokens,
               cache_read=getattr(u, "cache_read_input_tokens", 0) or 0,
               cache_write=getattr(u, "cache_creation_input_tokens", 0) or 0, usd=round(_c, 5))
@@ -719,7 +722,7 @@ class Brain(History):
         if t.start < len(self.messages):  # 这一轮的背景用完就拿掉：历史里只留原话（下一轮的缓存标记打在这之前，不影响命中）
             self.messages[t.start] = strip_context(self.messages[t.start])
         n_turn = len(self.messages) - t.start
-        self._trim_history()
+        self.hist.trim()
         # 被打断、什么都没说也没做的那轮，下一句可能要把它收回（withdraw_last）；裁过历史，位置从末尾倒着算
         self.last_turn = {"start": len(self.messages) - n_turn, "acted": bool(self._turn_tools), "said": bool(t.said.strip()),
                           "cut": self.cancel.is_set()} if n_turn > 0 else None
