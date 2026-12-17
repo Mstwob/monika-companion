@@ -33,9 +33,9 @@ VOICE = os.environ.get("VA_VOICE", "zh-CN-XiaoxiaoNeural")
 # MONIKA_TTS=doubao / minimax / edge 只用指定的那家（出错仍退回 edge-tts）。
 TTS_ENGINE = os.environ.get("MONIKA_TTS", "auto").lower()
 TTS_MODEL = os.environ.get("MONIKA_TTS_MODEL", "speech-2.8-turbo")
-TTS_VOICE_EN = os.environ.get("MONIKA_TTS_VOICE_EN", "Charming_Lady")  # 她整句说英文时用的音色（宣传片英文版那个，用户很喜欢）
-TTS_VOICE = os.environ.get("MONIKA_TTS_VOICE", "Chinese (Mandarin)_Gentle_Senior")  # 温柔学姐（用户 2026-12-16 试听 8 个后选的；之前是温暖少女 Warm_Girl）。英文配音用 Charming_Lady（用户很喜欢）。系统音色 ID，或自己克隆/设计的音色 ID
-DOUBAO_VOICE = os.environ.get("MONIKA_DOUBAO_VOICE", "zh_female_tianmeixiaoyuan_uranus_bigtts")  # 豆包 2.0 甜美小源（用户 2026-12-12 试听 13 个后选的）
+TTS_VOICE_EN = os.environ.get("MONIKA_TTS_VOICE_EN", "Charming_Lady")  # 她整句说英文时用的音色
+TTS_VOICE = os.environ.get("MONIKA_TTS_VOICE", "Chinese (Mandarin)_Gentle_Senior")  # 温柔学姐。系统音色 ID，或自己克隆/设计的音色 ID
+DOUBAO_VOICE = os.environ.get("MONIKA_DOUBAO_VOICE", "zh_female_tianmeixiaoyuan_uranus_bigtts")  # 豆包 2.0 甜美小源
 TTS_SPEED = float(os.environ.get("MONIKA_TTS_SPEED", "1.0"))      # 0.5–2
 TTS_EMOTION = os.environ.get("MONIKA_TTS_EMOTION", "")            # 可选：happy / sad / calm / whisper 等，空 = 让模型自己定
 # 麦克风音量：这台机器的数字麦克风开到 100% 录到的几乎全是电路噪声，25% 左右才听得清人声。

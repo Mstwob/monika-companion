@@ -223,7 +223,7 @@ def english(text: str) -> bool:
 
 
 def _minimax_voice(text: str) -> dict:
-    """MiniMax 的音色和语言：中文用 TTS_VOICE，整句英文用 TTS_VOICE_EN（用户很喜欢的 Charming_Lady）。"""
+    """MiniMax 的音色和语言：中文用 TTS_VOICE，整句英文用 TTS_VOICE_EN（Charming_Lady）。"""
     en = english(text)
     vs = {"voice_id": TTS_VOICE_EN if en else TTS_VOICE, "speed": TTS_SPEED}
     if TTS_EMOTION:

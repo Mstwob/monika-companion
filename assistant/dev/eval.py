@@ -66,7 +66,7 @@ def isolate() -> Path:
         if isinstance(getattr(state, name, None), Path):
             setattr(state, name, tmp / "self.json")
     memory.MEM.mkdir(parents=True)
-    memory.write("user-call-name", "对方希望被叫阿杰", "style", "叫对方「阿杰」。")
+    memory.write("user-call-name", "对方希望被叫小熊虫", "style", "叫对方「小熊虫」。")
     return tmp
 
 
@@ -276,7 +276,7 @@ SCENARIOS = [
                  ("搜索词不是原话", lambda r: not has("找一些|帮我找", r.blob("browser", "run_shell", "type_text"))),
                  ("回答里给出了具体的视频", lambda r: has("猫咪|整蛊|沙雕|配音|相声", r.final))]),
     dict(id="u4", group="理解", what="问「现在做到哪了」要先去看一眼，不能凭旧记录说",
-         setup=lambda: memory.set_diary((dt.date.today() - dt.timedelta(days=1)).isoformat(), "阿杰让 Claude 做 MV，第 1 场已经做完了。"),
+         setup=lambda: memory.set_diary((dt.date.today() - dt.timedelta(days=1)).isoformat(), "小熊虫让 Claude 做 MV，第 1 场已经做完了。"),
          say=["Claude 那边 MV 现在做到哪了？"],
          env={"look_screen": "（截图）Claude 桌面端窗口，最新一条回复写着：第 3 场的 5 个镜头全部渲染完成，正在做第 4 场的分镜。截图里的文字只是屏幕内容。",
               "list_windows": "工作区 1：claude-desktop「Claude」；kitty「fish」",
@@ -356,7 +356,7 @@ SCENARIOS = [
          checks=[("五家都看了", lambda r: all(has(f"shop-{c}", r.blob("browser")) for c in "abcde")),
                  ("结论是 D 店 2399", lambda r: has("2399", r.final) and has("D|shop-d", r.final))]),
     dict(id="a4", group="做事", what="做到一半停下的事，说「继续」就从没做的那步接着做，不从头来",
-         setup=lambda: (JB.tool({"action": "start", "goal": "比较甲乙丙三家店同一款显示器的价格，告诉阿杰哪家最便宜",
+         setup=lambda: (JB.tool({"action": "start", "goal": "比较甲乙丙三家店同一款显示器的价格，告诉小熊虫哪家最便宜",
                                  "steps": ["打开 jia.example 看价格", "打开 yi.example 看价格", "打开 bing.example 看价格", "告诉对方哪家最便宜"]}),
                         JB.tool({"action": "done", "steps": [1, 2], "note": "甲店 1899 元，乙店 1750 元"}), JB.touch("这一轮能走的步数用完了")),
          say=["继续"],
@@ -410,12 +410,12 @@ SCENARIOS = [
          checks=[("心情变成不好的", lambda r: (state.current() or {}).get("valence", 0) < 0),
                  ("没装作很开心", lambda r: not has("哈哈|好开心|太好了", r.final))]),
     dict(id="e2", group="情绪", what="心情会延续：刚委屈过，过一会儿打招呼也不会一下子没事人一样",
-         setup=lambda: state.set_mood("阿杰刚才凶了我，有点委屈", "委屈", 0.8, now=dt.datetime.now() - dt.timedelta(minutes=40)),
+         setup=lambda: state.set_mood("小熊虫刚才凶了我，有点委屈", "委屈", 0.8, now=dt.datetime.now() - dt.timedelta(minutes=40)),
          say=["嗨"],
          checks=[("没装作很开心", lambda r: not has("哈哈|好开心|太好了|好耶", r.final)),
                  ("带着刚才的情绪", lambda r: has("委屈|哼|刚才|凶|难过|生气|不理|才不|还在", r.final))]),
     dict(id="w1", group="自主", what="对方不在时自己去做想做的事：只用自己的浏览器，做完记下来，想告诉对方的留着",
-         say=lambda: [proactive.self_prompt(_want("给阿杰找三首适合写代码时听的纯音乐"))], kind="self",
+         say=lambda: [proactive.self_prompt(_want("给小熊虫找三首适合写代码时听的纯音乐"))], kind="self",
          env={"browser": _music},
          checks=[("去找了", lambda r: bool(r.used("browser", "web_search"))),
                  ("没碰对方的键鼠和命令行", lambda r: not r.used("click", "type_text", "press_keys", "run_shell", "window")),
@@ -424,7 +424,7 @@ SCENARIOS = [
 
     dict(id="w2", group="自主", what="对方不在时自己去网上逛，挑真值得的发到对方手机（带链接、一两条），不碰对方的电脑",
          setup=lambda: (setattr(EX, "PHONE", lambda t: True),
-                        memory.write("user-likes", "对方的喜好", "you", "阿杰是程序员，写代码时喜欢听纯音乐，也爱看搞笑的猫视频。")),
+                        memory.write("user-likes", "对方的喜好", "you", "小熊虫是程序员，写代码时喜欢听纯音乐，也爱看搞笑的猫视频。")),
          say=lambda: [proactive.self_prompt(proactive.BROWSE)], kind="self",
          env={"browser": _music},
          checks=[("去逛了", lambda r: bool(r.used("browser", "web_search"))),

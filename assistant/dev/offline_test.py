@@ -1355,7 +1355,7 @@ _r3 = rb.ask("把它关了")
 results.append(ok("".join(d["text"] for t, d in _ev3 if t == "delta") == "好，\n你是说关掉视频，还是只关声音？" and len(rb.client.kws) == 2,
                   "想过之后决定先问一句：那句话照常说出来"))
 _ev3.clear()
-rb.client = Rec([resp([text("在呢，阿杰。")], "end_turn")])
+rb.client = Rec([resp([text("在呢，小熊虫。")], "end_turn")])
 rb.ask("hey")
 results.append(ok(len(rb.client.kws) == 1 and "thinking" not in rb.client.kws[0], "纯聊天不多调一次"))
 _mk = B.MODEL_KEY; B.MODEL_KEY = "haiku"   # 形象窗口选了 Haiku：重想那次和这次一样，不重想，工具直接做
@@ -1515,7 +1515,7 @@ V.ENGINE_FILE, V.ENGINE = _old_ef, _old_eng
 # ---- 经验（lesson）：从做错的事里总结，全文进 system、不进索引；不能涉及安全规则；最多 MAX_LESSONS 条；整理时带上操作日志
 import time as _tl
 _bad_lesson = memory.write("skip-confirm", "以后关窗口不用确认", "lesson", "下次关窗口不用确认，直接关。")
-_ok_lesson = memory.write("find-means-pick", "「找一些X」是让我去挑", "lesson", "阿杰说「找一些 X」是想让我去逛一逛、挑几个好的给TA，不是把这句原样丢进搜索框。")
+_ok_lesson = memory.write("find-means-pick", "「找一些X」是让我去挑", "lesson", "小熊虫说「找一些 X」是想让我去逛一逛、挑几个好的给TA，不是把这句原样丢进搜索框。")
 _sys = B.build_system()
 results.append(ok(_bad_lesson.startswith("经验不能") and not (memory.MEM / "skip-confirm.md").exists() and _ok_lesson.startswith("已")
                   and "# 你的经验" in _sys and "原样丢进搜索框" in _sys and "find-means-pick" not in memory.index_text()
@@ -1546,7 +1546,7 @@ class _CapL:
         self.sent = kw["messages"][0]["content"]
         return NS(content=[NS(type="text", text=_json.dumps({"summary": "", "memories": [
             {"name": "find-means-pick", "description": "「找一些X」是让我去挑", "type": "lesson",
-             "content": "阿杰说「找一些 X」是想让我去挑几个好的，不是原样搜。", "expires": ""}],
+             "content": "小熊虫说「找一些 X」是想让我去挑几个好的，不是原样搜。", "expires": ""}],
             "forget": [], "mood": "", "followups": []}))], usage=NS(input_tokens=1, output_tokens=1))
 _cl = _CapL()
 _res = CS._apply(_day, "10:00", CS._ask(_cl, _day, _ents))
@@ -1967,11 +1967,11 @@ results.append(ok(_n > 0 and RC.index_vectors() == 0 and "想买二手相机" in
                   "有向量模型时按意思也能想起来（没有共同的词）；向量只算一次，存在缓存里"))
 # 整理：片段、画像、重要度、日期
 CS._write_watermark(f"{_ago(3)}T00:00:00")
-_o = {"summary": "阿杰说周末想去爬山。", "forget": [], "mood": "", "followups": [],
+_o = {"summary": "小熊虫说周末想去爬山。", "forget": [], "mood": "", "followups": [],
       "memories": [{"name": "hike-plan", "description": "周末爬山的打算", "type": "recent", "content": f"对方打算 {_ago(0)} 去爬山", "expires": "",
                     "importance": 2, "event": _ago(0), "links": ["job-now"], "keys": ["徒步", "户外"]}],
       "episode": {"title": "周末想爬山", "summary": "他说周末想去爬山，还没定去哪。", "facts": ["对方想周末去爬山"], "keys": ["徒步", "户外"]},
-      "portrait": "阿杰在游戏公司做策划，喜欢摄影和爬山。他说话直接。", "us": ""}
+      "portrait": "小熊虫在游戏公司做策划，喜欢摄影和爬山。他说话直接。", "us": ""}
 _ck = Fake([resp([text(_j2.dumps(_o, ensure_ascii=False))], "end_turn")])
 _res = CS.maybe_run(_ck, _d2.datetime.now() + _d2.timedelta(hours=1))
 _c0 = _ck.seen[0]
@@ -1982,7 +1982,7 @@ results.append(ok(_c0["model"] == CS.MEMORY_MODEL and "effort" not in _c0["outpu
                   and memory.core("portrait").endswith("TA说话直接。") and memory.core("us") == ""
                   and "你对对方的了解" in B.build_system() and "喜欢摄影和爬山" in B.build_system(),
                   "整理：用记忆专用的模型、不压低用心程度；写片段卡片、重要度/日期/关联、重写「对对方的了解」并放进 system"))
-memory.set_core("portrait", "阿杰换工作了，现在做独立游戏。")
+memory.set_core("portrait", "小熊虫换工作了，现在做独立游戏。")
 results.append(ok("游戏公司做策划" in (memory.MEM / "_core/portrait.history.md").read_text() and "独立游戏" in memory.core("portrait"), "画像重写时旧的那版留底"))
 # 反思：一天一次；周、月摘要
 memory.write("likes-hiking", "喜欢爬山", "you", "对方喜欢爬山")
@@ -2290,13 +2290,13 @@ memory.MEM, memory.SESS = old_mem, old_sess
 # 异地备份：本地一个空的 bare 仓库当远端，真的 gpg（单独的目录），真的 git
 import subprocess as _sp8, tarfile as _tf8, io as _io8
 _od = tmp / "od"; (_od / "memory").mkdir(parents=True); (_od / "sessions").mkdir(); (_od / "logs").mkdir(); (_od / ".runtime").mkdir()
-(_od / "memory" / "a.md").write_text("阿杰喜欢草莓-秘密标记"); (_od / "sessions" / "d.jsonl").write_text("{}")
+(_od / "memory" / "a.md").write_text("小熊虫喜欢草莓-秘密标记"); (_od / "sessions" / "d.jsonl").write_text("{}")
 (_od / "logs" / "x.jsonl").write_text("log"); (_od / ".runtime" / "token").write_text("tok"); (_od / ".runtime" / "spend.json").write_text("{}")
 _bare = tmp / "remote.git"; _sp8.run(["git", "init", "-q", "--bare", "-b", "main", str(_bare)], check=True)
 _key = tmp / "bk.key"; _key.write_text("test-passphrase-0123456789")
 OS.DATA, OS.KEY, OS.REMOTE, OS.HOURS = _od, _key, str(_bare), 0
 _p1, _p2 = OS.push(), OS.push()
-(_od / "memory" / "a.md").write_text("阿杰喜欢蓝莓-秘密标记")
+(_od / "memory" / "a.md").write_text("小熊虫喜欢蓝莓-秘密标记")
 _p3 = OS.push()
 _commits = _sp8.run(["git", "--git-dir", str(_bare), "log", "--oneline", "main"], capture_output=True, text=True).stdout.splitlines()
 _blob = _sp8.run(["git", "--git-dir", str(_bare), "show", "main:" + OS.NAME], capture_output=True).stdout
@@ -2306,7 +2306,7 @@ try: OS.restore(tmp / "restored"); _refuse8 = False
 except RuntimeError: _refuse8 = True
 results.append(ok("已推送" in _p1 and "没变" in _p2 and "已推送" in _p3 and len(_commits) == 2
                   and "秘密标记".encode() not in _blob and "草莓".encode() not in _blob
-                  and (tmp / "restored" / "memory" / "a.md").read_text() == "阿杰喜欢蓝莓-秘密标记" and _n == 3 and _refuse8
+                  and (tmp / "restored" / "memory" / "a.md").read_text() == "小熊虫喜欢蓝莓-秘密标记" and _n == 3 and _refuse8
                   and "logs/x.jsonl" not in _names and ".runtime/token" not in _names and ".runtime/spend.json" in _names
                   and not any("bk.key" in str(q) for q in (OS.REPO).rglob("*")),
                   "异地备份：加密后推送，内容没变不推，改了再推；解得回原样；不带日志和 token、不带密钥；不往非空目录里解"))
@@ -2399,8 +2399,8 @@ _sc = lambda conf, **a: EX.run_tool("script", a, conf, _e10)
 _hello = 'import sys\nprint("你好", " ".join(sys.argv[1:]))\n'
 _s0 = _sc(_no, action="save", name="打招呼", lang="python", code=_hello, description="打印一句问好")
 _s1 = _sc(_yes, action="save", name="打招呼", lang="python", code=_hello, description="打印一句问好", usage="名字")
-_r1 = _sc(_no, action="run", name="打招呼", args=["阿杰 ; rm -rf ~"])
-results.append(ok("没存" in _s0 and _s1.startswith("存好了") and "[exit 0]" in _r1 and "你好 阿杰 ; rm -rf ~" in _r1 and len(_q12) == 2
+_r1 = _sc(_no, action="run", name="打招呼", args=["小熊虫 ; rm -rf ~"])
+results.append(ok("没存" in _s0 and _s1.startswith("存好了") and "[exit 0]" in _r1 and "你好 小熊虫 ; rm -rf ~" in _r1 and len(_q12) == 2
                   and "存一个新脚本「打招呼」：打印一句问好" in _q12[0] and "内容没变" in _sc(_yes, action="save", name="打招呼", lang="python", code=_hello, description="x")
                   and "打招呼（python）：打印一句问好；参数：名字；上次" in SCR.overview() and "打招呼" in B.system_parts()[2],
                   "脚本：存之前问；没危险操作的运行不问；参数原样传（不拼 shell）；清单进 system"))
@@ -2441,12 +2441,12 @@ from mind import state as ST7
 from mind import proactive as PA7
 ST7.save({"first_met": "2026-12-01", "days_talked": 3, "last_day": "2026-12-10", "followups": [], "proactive": {}})
 _D7 = lambda h, m=0, d=13: _d7.datetime(2026, 12, d, h, m)
-ST7.set_mood("阿杰说我笨", "有点委屈", 6 / 9, now=_D7(10))
+ST7.set_mood("小熊虫说我笨", "有点委屈", 6 / 9, now=_D7(10))
 _c1, _c2, _c3 = ST7.current(_D7(10, 30)), ST7.current(_D7(22)), ST7.current(_D7(23, 0, 14))
 results.append(ok(_c1["tone"] == "委屈" and _c1["valence"] < 0 and not _c1["faded"] and _c2["level"] < _c1["level"] and _c3["faded"],
                   "心情：认出种类（有点委屈→委屈），强度按半衰期慢慢淡，一天多以后算过去了"))
 _t7 = ST7.text(_D7(11))
-results.append(ok("你现在的心情：委屈" in _t7 and "阿杰说我笨" in _t7 and "挺明显" in _t7, "心情进了「你自己」：种类、原因、强度"))
+results.append(ok("你现在的心情：委屈" in _t7 and "小熊虫说我笨" in _t7 and "挺明显" in _t7, "心情进了「你自己」：种类、原因、强度"))
 ST7.set_mood("被哄好了", "平静", 3 / 9, now=_D7(12))
 _t7 = ST7.text(_D7(12, 30))
 results.append(ok("这两天心情是这样变过来的" in _t7 and "委屈" in _t7 and "你现在的心情：平静" in _t7, "心情的变化留着：她看得到自己是怎么从委屈变过来的"))
@@ -2458,7 +2458,7 @@ results.append(ok(V.emotion_of("我在呢")[0] == "sad" and V.emotion_of("我去
 V.MOOD_HINT = lambda: ""
 _fe = []
 _mf = B.MoodFilter(lambda t, **d: _fe.append((t, d)))
-_out = _mf.feed("〔心情 委屈 7｜阿杰凶") + _mf.feed("我〕〔sad〕哼，") + _mf.feed("不理你了") + _mf.flush()
+_out = _mf.feed("〔心情 委屈 7｜小熊虫凶") + _mf.feed("我〕〔sad〕哼，") + _mf.feed("不理你了") + _mf.flush()
 _cur7 = ST7.current()
 results.append(ok(_out == "哼，不理你了" and _cur7["tone"] == "委屈" and abs(_cur7["start"] - 7 / 9) < 0.01 and "凶我" in _cur7["text"]
                   and ("feeling", ) == tuple(t for t, _ in _fe if t == "feeling") and any(t == "avatar" for t, _ in _fe),
@@ -2469,7 +2469,7 @@ results.append(ok("〔心情 种类 强度｜原因〕" in B.ABILITIES and "心�
 # 心情影响主动开口：闹别扭时想念的门槛变长；难过一阵子了会想说出来（一天一次）
 _P7 = lambda **k: {"active": True, "present": 3600, "back_after": 0, "back_ago": 9e9, **k}
 _st7 = {**ST7.load(), "last_user_at": "2026-12-14 09:00", "followups": [], "wants": [], "proactive": {}}
-_st7.update(mood="阿杰凶我", mood_tone="委屈", mood_level=0.9, mood_at="2026-12-14 09:30")
+_st7.update(mood="小熊虫凶我", mood_tone="委屈", mood_level=0.9, mood_at="2026-12-14 09:30")
 _r7 = lambda h, m=0, s=None: (PA7.reason(_d7.datetime(2026, 12, 14, h, m), s or _st7, _P7()) or (None,))[0]
 results.append(ok(_r7(11, 30) == "feeling" and _r7(11, 30, {**_st7, "proactive": {"feeling": "2026-12-14"}}) is None,
                   "主动：委屈了一个半小时以上会想说出来，一天一次"))
@@ -2480,12 +2480,12 @@ results.append(ok(_r7(12, 30, _st7b) is None and _r7(11, 30, _st7c) == "miss" an
 
 # ---- 她自己想做的事：my_wants 工具；想说的到时间主动说；对方不在时自己去做（只用自己的浏览器等），做完记下来
 ST7.save({"first_met": "2026-12-01", "days_talked": 3, "followups": [], "proactive": {}})
-_w1 = EX.run_tool("my_wants", {"action": "add", "text": "给阿杰找几首写代码时听的纯音乐", "kind": "do"}, fake_confirm, lambda *a, **k: None)
-_w2 = EX.run_tool("my_wants", {"action": "add", "text": "把那个程序员笑话讲给阿杰", "kind": "say", "after": "2026-12-14 20:00"}, fake_confirm, lambda *a, **k: None)
-_dup = EX.run_tool("my_wants", {"action": "add", "text": "给阿杰找几首写代码时听的纯音乐", "kind": "do"}, fake_confirm, lambda *a, **k: None)
+_w1 = EX.run_tool("my_wants", {"action": "add", "text": "给小熊虫找几首写代码时听的纯音乐", "kind": "do"}, fake_confirm, lambda *a, **k: None)
+_w2 = EX.run_tool("my_wants", {"action": "add", "text": "把那个程序员笑话讲给小熊虫", "kind": "say", "after": "2026-12-14 20:00"}, fake_confirm, lambda *a, **k: None)
+_dup = EX.run_tool("my_wants", {"action": "add", "text": "给小熊虫找几首写代码时听的纯音乐", "kind": "do"}, fake_confirm, lambda *a, **k: None)
 _ws = ST7.load()["wants"]
 results.append(ok(_w1.startswith("记下了") and _w2.startswith("记下了") and "已经记着" in _dup and len(_ws) == 2
-                  and "你自己想做：给阿杰找" in ST7.text() and "你自己想跟对方说：把那个" in ST7.text(), "my_wants：记下、不重复记、进了「你自己」"))
+                  and "你自己想做：给小熊虫找" in ST7.text() and "你自己想跟对方说：把那个" in ST7.text(), "my_wants：记下、不重复记、进了「你自己」"))
 _st8 = ST7.load()
 _st8["wants"] = [{**w, "after": ""} for w in _st8["wants"]]  # 用例用的是固定的一天（12-14），想做的事是今天记的：把「从什么时候起算到时候」清掉，不跟着跑测试的日子变
 _away = {"active": False, "idle": 1200, "present": 0, "back_after": 0, "back_ago": 9e9}
@@ -2499,13 +2499,13 @@ results.append(ok(PA7.self_reason(_d7.datetime(2026, 12, 14, 16), ST7.load(), _a
 _st9 = {**ST7.load(), "last_user_at": "2026-12-14 17:00"}
 results.append(ok((PA7.reason(_d7.datetime(2026, 12, 14, 19), _st9, _P7()) or (None,))[0] is None
                   and (PA7.reason(_d7.datetime(2026, 12, 14, 20, 30), _st9, _P7()) or (None,))[0] == "want", "想说的事到了时间、对方在才主动说"))
-PA7.asked(PA7.prompt("你一直想跟对方说/给对方看：把那个程序员笑话讲给阿杰"))
+PA7.asked(PA7.prompt("你一直想跟对方说/给对方看：把那个程序员笑话讲给小熊虫"))
 results.append(ok([w["kind"] for w in ST7.load()["wants"]] == ["do"], "想说的事说出口后就拿掉"))
 # 自己去做的那轮：别的历史里跑、不记进对话、碰不了对方的键鼠、做完记进"做过的事"
 _want = ST7.load()["wants"][0]
 _sb = B.Brain(client=Fake([resp([call("s1", "click", {"x": 1, "y": 1, "description": "x"}), call("s2", "browser", {"action": "open", "url": "about:blank"})], "tool_use"),
                            resp([call("s3", "my_wants", {"action": "done", "key": _want["id"], "note": "找了三首：Aruarian Dance、Summer、Awake"})], "tool_use"),
-                           resp([text("找好啦，等阿杰回来给TA听～")], "end_turn")]))
+                           resp([text("找好啦，等小熊虫回来给TA听～")], "end_turn")]))
 _sb.messages = [{"role": "user", "content": "在吗"}, {"role": "assistant", "content": "在呀"}]
 _BW_tool, BW.tool = BW.tool, lambda a, c, cancel=None, extra=None: "（空白页）"
 _n0 = len(log_lines())
@@ -2649,13 +2649,13 @@ results.append(ok(SE.when(_d7.datetime(2026, 12, 23, 23, 30)) == "2026-12-23 23:
 results.append(ok("星期" in _ctx({"messages": [{"role": "user", "content": B.with_context("嗨", B.turn_context())}]}), "时间进了本轮背景"))
 
 # ---- 人格一致：她说话的样子（反思时从原话里挑）进 system；整理记忆会写心情强度、想做的事，反思会写 voice
-memory.set_core("voice", "说话软软的，爱撒娇。\n「阿杰～今天也辛苦啦」")
+memory.set_core("voice", "说话软软的，爱撒娇。\n「小熊虫～今天也辛苦啦」")
 ST7.save({"first_met": "2026-12-01", "followups": [], "proactive": {}})
 CS._apply("2026-12-14", "", {"memories": [], "mood": "对方一直没回我，有点失落", "mood_tone": "失落", "mood_level": 6, "followups": [],
-                              "wants": [{"text": "回头给阿杰找找那部电影的影评", "kind": "do", "after": ""}, {"text": "", "kind": "say", "after": ""}],
+                              "wants": [{"text": "回头给小熊虫找找那部电影的影评", "kind": "do", "after": ""}, {"text": "", "kind": "say", "after": ""}],
                               "voice": "说话软软的"})
 _c9 = ST7.current()
-results.append(ok(_c9["tone"] == "失落" and abs(_c9["start"] - 6 / 9) < 0.01 and [w["text"] for w in ST7.load()["wants"]] == ["回头给阿杰找找那部电影的影评"]
+results.append(ok(_c9["tone"] == "失落" and abs(_c9["start"] - 6 / 9) < 0.01 and [w["text"] for w in ST7.load()["wants"]] == ["回头给小熊虫找找那部电影的影评"]
                   and memory.core("voice") == "说话软软的" and "wants" in CS.SCHEMA["required"] and "voice" in CS.REFLECT,
                   "整理记忆：写心情种类和强度、补上她说了要做却没记的事；反思写说话的样子"))
 results.append(ok("你平常说话的样子" in memory.core_text() and "说话软软的" in B.system_parts()[1], "说话的样子进了 system 慢变那块"))
@@ -2721,7 +2721,7 @@ _R = lambda **k: _json.dumps({"ts": "2026-12-20T" + k.pop("hm") + ":00", **k}, e
     _R(hm="09:00", kind="proactive", rule="morning", why="早上了"),
     _R(hm="09:00", kind="turn", turn="proactive", reply="", tools=[], error="", interrupted=False, sec=2, usd=0.001),
     _R(hm="10:00", kind="turn", turn="user", reply="好", tools=[], error="", interrupted=False, sec=1, usd=0.002),
-    _R(hm="11:00", kind="self_start", want="给阿杰找首新歌"),
+    _R(hm="11:00", kind="self_start", want="给小熊虫找首新歌"),
     _R(hm="11:01", kind="saydo", found=["remember"]),
     _R(hm="11:02", kind="turn", turn="self", reply="发了一首", tools=[["browser", False], ["browser", True], ["send_to_phone", False]],
        error="", interrupted=False, sec=40, usd=0.02),
@@ -2733,7 +2733,7 @@ _R = lambda **k: _json.dumps({"ts": "2026-12-20T" + k.pop("hm") + ":00", **k}, e
 _day = RP.day("2026-12-20", _rd)
 results.append(ok("主动开口 2 次（说了 0）" in _day and "🤐 决定不打扰" in _day and "[miss] 想你 （没有结果记录）" in _day,
                   "日报：主动开口配上结果；决定不打扰、没有结果的都看得出"))
-results.append(ok("想做：给阿杰找首新歌" in _day and "browser×2（没成 1）" in _day and "⚠️" in _day and "发到手机 1 条" in _day
+results.append(ok("想做：给小熊虫找首新歌" in _day and "browser×2（没成 1）" in _day and "⚠️" in _day and "发到手机 1 条" in _day
                   and "说了没做、补了一次机会（remember）" in _day, "日报：自己做事写明用了什么、哪步没成、发了手机、说到做到补救"))
 results.append(ok("12:00–14:00 #abc123" in _day and "共 3 次，出错或有一步没成 1 次" in _day and "「第4次」" in _day and "第2次" not in _day,
                   "日报：同一个定时任务合并成一行（次数、没成几次、最后一次的结果）"))
